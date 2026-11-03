@@ -57,12 +57,28 @@ npx citizen-blog feed <blog-key>
 
 | File | What it does |
 | --- | --- |
-| `lib/blog.js` | `CitizenBlog` (Autobase + reads) and `Citizen` (a member's pseudonym and burners) |
+| `lib/blog.js` | `CitizenBlog`: the Autobase and every read. No prover, so it runs on iOS |
+| `lib/citizen.js` | `Citizen`: a member's pseudonym and burner posts, with proofs |
 | `lib/view.js` | `apply`: editor ops, proof checks, votes, totals |
+| `lib/verify.js` | Every proof check, scopes and messages, with no snarkjs |
+| `lib/groth16.js` | Semaphore's Groth16 check on `@noble/curves`, pure JavaScript |
 | `lib/pseudonym.js` | Pseudonym proofs and the derived writer key pair |
+| `mobile/` | iPad and iPhone app: a Bare worklet runs `CitizenBlog`, React Native draws it |
 | `lib/reputation.js` | Vote weight and status thresholds, pure functions |
 | `lib/report.js` | Report and vote validation, canonical hashing, claim totals |
 | `bin/citizen-blog.js` | CLI over Hyperswarm |
+
+## On iPad
+
+`mobile/` is an Expo app with the peer in a Bare worklet. It joins a blog, checks every proof itself, shows reports, votes and totals as they arrive, and seeds the blog to other peers.
+
+It can't post or vote yet. iOS runs Bare's V8 without a JIT, which turns WebAssembly off, and snarkjs needs WebAssembly to prove. Checking proofs works because `lib/groth16.js` does it in plain JavaScript, and every peer uses it so they always agree. Posting from a phone needs a native prover such as rapidsnark.
+
+```bash
+cd mobile && npm install && npm run prebuild
+```
+
+Then build `ios/CitizenBlog.xcworkspace` for the device. Open a blog with `citizenblog://join/<key>`.
 
 ## Limits
 

@@ -15,7 +15,8 @@ import Corestore from 'corestore'
 import Hyperswarm from 'hyperswarm'
 import b4a from 'b4a'
 import { createMember, close as closeProver } from '@testigo/authorship'
-import { CitizenBlog, Citizen } from '../lib/blog.js'
+import { CitizenBlog } from '../lib/blog.js'
+import { Citizen } from '../lib/citizen.js'
 
 const USAGE = `citizen-blog <command> [options]
 

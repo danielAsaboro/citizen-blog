@@ -35,7 +35,6 @@ type Politician = {
   confirmed: Record<string, Record<string, number>>
 }
 type State = {
-  member: boolean
   members: number
   day: string | null
   peers: number
@@ -48,9 +47,10 @@ function usePeer() {
   const worklet = useRef<Worklet | null>(null)
   const calls = useRef(new Map<number, (msg: any) => void>())
   const nextId = useRef(0)
-  const [commitment, setCommitment] = useState<string | null>(null)
+  const [ready, setReady] = useState(false)
   const [blogKey, setBlogKey] = useState<string | null>(null)
   const [state, setState] = useState<State | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     const w = new Worklet()
@@ -62,9 +62,10 @@ function usePeer() {
       while ((nl = buffered.indexOf('\n')) !== -1) {
         const msg = JSON.parse(buffered.slice(0, nl))
         buffered = buffered.slice(nl + 1)
-        if (msg.event === 'identity') setCommitment(msg.commitment)
+        if (msg.event === 'ready') setReady(true)
         else if (msg.event === 'joined') setBlogKey(msg.key)
         else if (msg.event === 'state') setState(msg.state)
+        else if (msg.event === 'error') setError(msg.error)
         else calls.current.get(msg.id)?.(msg)
       }
     })
@@ -83,10 +84,8 @@ function usePeer() {
     })
   }
 
-  return { call, commitment, blogKey, state }
+  return { call, ready, blogKey, state, error }
 }
-
-type Call = (cmd: string, args?: object) => Promise<any>
 
 export default function App() {
   const c = useColorScheme() === 'dark' ? darkColors : lightColors
@@ -97,13 +96,13 @@ export default function App() {
   // citizenblog://join/<key> opens straight into a blog.
   useEffect(() => {
     const key = url?.match(/join\/([0-9a-f]{64})/)?.[1]
-    if (key && peer.commitment && !peer.blogKey) peer.call('join', { key })
-  }, [url, peer.commitment])
+    if (key && peer.ready && !peer.blogKey) peer.call('join', { key })
+  }, [url, peer.ready])
 
-  if (!peer.commitment) {
+  if (!peer.ready) {
     return (
       <SafeAreaView style={[s.screen, s.center, { backgroundColor: c.bg }]}>
-        <Text style={{ color: c.muted }}>Starting peer…</Text>
+        <Text style={{ color: peer.error ? c.disputed : c.muted }}>{peer.error || 'Starting peer…'}</Text>
       </SafeAreaView>
     )
   }
@@ -154,11 +153,7 @@ export default function App() {
           </Text>
         </View>
 
-        {st && !st.member && (
-          <Section c={c} title='Ask an editor to add you'>
-            <KeyRow c={c} label='Commitment' value={peer.commitment} />
-          </Section>
-        )}
+        {peer.error && <Text style={{ color: c.disputed }}>{peer.error}</Text>}
 
         {!!st?.politicians.length && (
           <Section c={c} title='Politicians'>
@@ -173,11 +168,9 @@ export default function App() {
           </Section>
         )}
 
-        {st?.member && <ReportForm c={c} call={peer.call} />}
-
         <Section c={c} title='Reports'>
           {st?.feed.length ? (
-            st.feed.map((p) => <PostCard key={p.id} c={c} post={p} call={peer.call} canVote={!!st.member} />)
+            st.feed.map((p) => <PostCard key={p.id} c={c} post={p} />)
           ) : (
             <Text style={{ color: c.muted }}>No reports yet</Text>
           )}
@@ -189,20 +182,8 @@ export default function App() {
   )
 }
 
-function PostCard({ c, post, call, canVote }: { c: Colors; post: Post; call: Call; canVote: boolean }) {
-  const [busy, setBusy] = useState<string | null>(null)
-
-  async function vote(stance: 'confirm' | 'dispute') {
-    setBusy(stance)
-    try {
-      await call('vote', { post: post.id, stance })
-    } catch (err: any) {
-      Alert.alert('Vote not sent', err.message)
-    } finally {
-      setBusy(null)
-    }
-  }
-
+// Read only for now: voting needs a Semaphore proof, and iOS can't run the prover.
+function PostCard({ c, post }: { c: Colors; post: Post }) {
   return (
     <View style={[s.post, { borderColor: c.line }]}>
       <View style={s.spread}>
@@ -213,64 +194,15 @@ function PostCard({ c, post, call, canVote }: { c: Colors; post: Post; call: Cal
         </Text>
       </View>
       <Text style={[s.meta, { color: c.muted }]}>
-        {post.body.politician.name} · {post.author ? `pseudonym ${post.author.slice(0, 8)}` : 'anonymous'}
+        {post.body.politician.name} · {post.author ? `pseudonym ${post.author.slice(0, 8)}` : 'anonymous'} ·{' '}
+        {post.votes} votes
       </Text>
       {post.body.claims.map((cl, i) => (
         <Text key={i} style={[s.mono, { color: c.text }]}>
           {cl.kind} {(cl.amount / 100).toLocaleString()} {cl.currency}
         </Text>
       ))}
-      {canVote && (
-        <Row>
-          <Button c={c} label={busy === 'confirm' ? 'Proving…' : 'Confirm'} disabled={!!busy} onPress={() => vote('confirm')} />
-          <Button c={c} label={busy === 'dispute' ? 'Proving…' : 'Dispute'} disabled={!!busy} onPress={() => vote('dispute')} />
-        </Row>
-      )}
     </View>
-  )
-}
-
-function ReportForm({ c, call }: { c: Colors; call: Call }) {
-  const [politician, setPolitician] = useState('')
-  const [title, setTitle] = useState('')
-  const [amount, setAmount] = useState('')
-  const [kind, setKind] = useState('contract')
-  const [url, setUrl] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function send() {
-    setBusy(true)
-    try {
-      await call('report', { politician, title, kind, amount, currency: 'NGN', url })
-      setTitle('')
-      setAmount('')
-      setUrl('')
-    } catch (err: any) {
-      Alert.alert('Report not sent', err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <Section c={c} title='New report'>
-      <Field c={c} placeholder='Politician' value={politician} onChangeText={setPolitician} autoCapitalize='words' />
-      <Field c={c} placeholder='What happened' value={title} onChangeText={setTitle} autoCapitalize='sentences' />
-      <Row>
-        {['contract', 'budget', 'asset', 'expense', 'donation'].map((k) => (
-          <Button key={k} c={c} label={k} primary={kind === k} onPress={() => setKind(k)} />
-        ))}
-      </Row>
-      <Field c={c} placeholder='Amount in naira' keyboardType='decimal-pad' value={amount} onChangeText={setAmount} />
-      <Field c={c} placeholder='Source link (https://…)' keyboardType='url' value={url} onChangeText={setUrl} />
-      <Button
-        c={c}
-        primary
-        label={busy ? 'Proving membership…' : 'Post under my pseudonym'}
-        disabled={busy || !politician || !title || !amount || !url.startsWith('https://')}
-        onPress={send}
-      />
-    </Section>
   )
 }
 

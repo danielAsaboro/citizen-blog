@@ -5,10 +5,9 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
-    "artifacts": "mkdir -p artifacts && cp ../node_modules/@testigo/authorship/artifacts/semaphore-16.* artifacts/",
     "imports": "node scripts/imports.js",
-    "bundle": "npm run artifacts && npm run imports && bare-pack --preset ios --linked --base .. --imports imports.json --out bundle/worklet.bundle.mjs worklet.mjs",
-    "link:ios": "bare-link --preset ios --out node_modules/react-native-bare-kit/ios/addons worklet.mjs",
+    "bundle": "npm run imports && bare-pack --preset ios --linked --base .. --imports imports.json --out bundle/worklet.bundle.mjs worklet.mjs",
+    "link:ios": "bare-link --preset ios --out node_modules/react-native-bare-kit/ios/addons worklet.mjs && node scripts/check-addons.js",
     "prebuild": "npm run bundle && npm run link:ios && expo prebuild -p ios",
     "ios": "npm run bundle && npm run link:ios && expo run:ios"
   },

@@ -1,7 +1,8 @@
 import Corestore from 'corestore'
 import helpers from 'autobase-test-helpers'
 import { createMember } from '@testigo/authorship'
-import { CitizenBlog, Citizen } from '../lib/blog.js'
+import { CitizenBlog } from '../lib/blog.js'
+import { Citizen } from '../lib/citizen.js'
 
 export const DAY = '2026-11-03'
 

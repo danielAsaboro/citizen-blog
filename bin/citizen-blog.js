@@ -1,0 +1,193 @@
+#!/usr/bin/env node
+// Command line for the Citizen Blog. Every command opens the blog, joins its
+// Hyperswarm topic, does one thing and exits, except `serve`, which stays up
+// and seeds.
+//
+// WARNING: Hyperswarm connects directly, so peers see your IP address. That is
+// fine for editors and readers. Citizens who need to stay hidden must wait
+// for the Tor transport Testigo is building (testigo/src/tor.js).
+
+import { parseArgs } from 'node:util'
+import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import Corestore from 'corestore'
+import Hyperswarm from 'hyperswarm'
+import b4a from 'b4a'
+import { createMember, close as closeProver } from '@testigo/authorship'
+import { CitizenBlog, Citizen } from '../lib/blog.js'
+
+const USAGE = `citizen-blog <command> [options]
+
+Editors
+  create                          start a blog, print its key, keep seeding
+  add-member <commitment>         vet a member
+  remove-member <commitment>      remove a member
+  day [YYYY-MM-DD]                set today's day (burner slots reset daily)
+
+Members
+  identity                        create or show your identity commitment
+  report <blog> <report.json>     post under your pseudonym
+  report <blog> <report.json> --burner [--slot n]   post with no link to you
+  vote <blog> <post> confirm|dispute [--note text]
+
+Anyone
+  serve <blog>                    keep a copy and seed it
+  feed <blog> [--politician slug]
+  politician <blog> <slug>
+  reputation <blog> <pseudonym>
+
+Options
+  --dir <path>   where to keep data (default .citizen-blog)`
+
+const { positionals, values } = parseArgs({
+  allowPositionals: true,
+  options: {
+    dir: { type: 'string', default: '.citizen-blog' },
+    burner: { type: 'boolean', default: false },
+    slot: { type: 'string', default: '0' },
+    note: { type: 'string' },
+    politician: { type: 'string' },
+    help: { type: 'boolean', short: 'h' }
+  }
+})
+
+const [command, ...args] = positionals
+
+if (!command || values.help) {
+  console.log(USAGE)
+  process.exit(0)
+}
+
+const dir = values.dir
+await mkdir(dir, { recursive: true })
+const store = new Corestore(join(dir, 'corestore'))
+const swarm = new Hyperswarm()
+let peer = null
+
+try {
+  await run()
+} finally {
+  await swarm.destroy()
+  if (peer) await peer.close()
+  await store.close()
+  await closeProver()
+}
+
+async function run() {
+  switch (command) {
+    case 'identity': {
+      const member = await loadMember()
+      console.log(member.commitment.toString())
+      console.log('Give this commitment to an editor in person. Never post it next to your name.')
+      return
+    }
+
+    case 'create':
+    case 'add-member':
+    case 'remove-member':
+    case 'day': {
+      const blog = await openEditor()
+      if (command === 'create') {
+        console.log('Blog key:', b4a.toString(blog.key, 'hex'))
+        return seed()
+      }
+      if (command === 'add-member') await blog.addMember(need(args[0], 'commitment'))
+      if (command === 'remove-member') await blog.removeMember(need(args[0], 'commitment'))
+      if (command === 'day') await blog.setDay(args[0])
+      return linger(blog)
+    }
+
+    case 'report':
+    case 'vote': {
+      const member = await loadMember()
+      const citizen = (peer = await Citizen.open(store, blogKey(), member))
+      await joinSwarm(citizen, citizen.blog.discoveryKey)
+      await citizen.blog.update()
+
+      if (command === 'vote') {
+        await citizen.vote(need(args[1], 'post id'), need(args[2], 'confirm or dispute'), values.note)
+        console.log('Vote sent.')
+        return linger(citizen.blog)
+      }
+
+      const body = JSON.parse(await readFile(need(args[1], 'report.json'), 'utf-8'))
+      if (values.burner) {
+        const { id, burner } = await citizen.reportAnonymously(body, { slot: Number(values.slot) })
+        console.log('Burner post:', id)
+        return linger(burner)
+      }
+      console.log('Post:', await citizen.report(body))
+      return linger(citizen.blog)
+    }
+
+    case 'serve':
+    case 'feed':
+    case 'politician':
+    case 'reputation': {
+      const blog = (peer = new CitizenBlog(store.namespace('reader'), { bootstrap: blogKey() }))
+      await blog.ready()
+      await joinSwarm(blog, blog.discoveryKey)
+      await blog.update()
+
+      if (command === 'serve') return seed()
+      if (command === 'feed') return print(await blog.feed({ politician: values.politician || null }))
+      if (command === 'politician') return print(await blog.politician(need(args[1], 'slug')))
+      return print(await blog.reputation(need(args[1], 'pseudonym')))
+    }
+
+    default:
+      console.log(USAGE)
+      process.exitCode = 1
+  }
+}
+
+async function openEditor() {
+  const blog = (peer = new CitizenBlog(store.namespace('editor')))
+  await blog.ready()
+  await joinSwarm(blog, blog.discoveryKey)
+  return blog
+}
+
+async function joinSwarm(replicator, discoveryKey) {
+  swarm.on('connection', (conn) => replicator.replicate(conn))
+  const discovery = swarm.join(discoveryKey)
+  await discovery.flushed()
+  // Give the first peers a moment to connect.
+  await swarm.flush()
+}
+
+// Stay connected long enough for at least one peer to pull what we wrote.
+async function linger(blog) {
+  await blog.update()
+  console.log('Sharing with peers for 10 seconds...')
+  await new Promise((resolve) => setTimeout(resolve, 10000))
+}
+
+function seed() {
+  console.log('Seeding. Ctrl+C to stop.')
+  return new Promise((resolve) => process.once('SIGINT', resolve))
+}
+
+async function loadMember() {
+  const file = join(dir, 'identity.txt')
+  try {
+    return createMember((await readFile(file, 'utf-8')).trim())
+  } catch {
+    const member = createMember()
+    await writeFile(file, member.export(), { mode: 0o600 })
+    return member
+  }
+}
+
+function blogKey() {
+  return b4a.from(need(args[0], 'blog key'), 'hex')
+}
+
+function need(value, name) {
+  if (!value) throw new Error(`missing ${name}\n\n${USAGE}`)
+  return value
+}
+
+function print(value) {
+  console.log(JSON.stringify(value, null, 2))
+}

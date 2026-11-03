@@ -1,0 +1,31 @@
+{
+  "name": "citizen-blog",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Anonymous citizen reporting on how politicians handle public money, with reputation. P2P on Autobase. Research prototype, unaudited.",
+  "type": "module",
+  "bin": {
+    "citizen-blog": "bin/citizen-blog.js"
+  },
+  "scripts": {
+    "test": "brittle-node test/*.test.js",
+    "fetch-artifacts": "npm --prefix ../testigo run fetch-artifacts"
+  },
+  "license": "Apache-2.0",
+  "dependencies": {
+    "@semaphore-protocol/core": "^4.14.5",
+    "@testigo/authorship": "file:../testigo/packages/authorship",
+    "autobase": "^7.28.2",
+    "b4a": "^1.9.0",
+    "corestore": "^7.16.1",
+    "hyperbee": "^2.27.3",
+    "hypercore-crypto": "^3.7.0",
+    "hyperswarm": "^4.17.2",
+    "protomux-wakeup": "^2.9.0",
+    "ready-resource": "^1.2.0"
+  },
+  "devDependencies": {
+    "autobase-test-helpers": "^3.1.0",
+    "brittle": "^4.5.0"
+  }
+}

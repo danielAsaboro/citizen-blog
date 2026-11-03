@@ -17,15 +17,19 @@
     "@testigo/authorship": "file:../testigo/packages/authorship",
     "autobase": "^7.28.2",
     "b4a": "^1.9.0",
+    "bare-fs": "^4.8.4",
+    "bare-node-runtime": "^1.5.3",
     "corestore": "^7.16.1",
     "hyperbee": "^2.27.3",
     "hypercore-crypto": "^3.7.0",
     "hyperswarm": "^4.17.2",
+    "node-constants-shim": "file:mobile/shims/node-constants",
     "protomux-wakeup": "^2.9.0",
     "ready-resource": "^1.2.0"
   },
   "devDependencies": {
     "autobase-test-helpers": "^3.1.0",
+    "bare": "^1.36.2",
     "brittle": "^4.5.0"
   }
 }

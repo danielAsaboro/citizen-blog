@@ -1,0 +1,43 @@
+{
+  "private": true,
+  "name": "citizen-blog-mobile",
+  "description": "Citizen Blog on iPad and iPhone: a Bare worklet runs the peer, React Native draws it",
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "artifacts": "mkdir -p artifacts && cp ../node_modules/@testigo/authorship/artifacts/semaphore-16.* artifacts/",
+    "imports": "node scripts/imports.js",
+    "bundle": "npm run artifacts && npm run imports && bare-pack --preset ios --linked --base .. --imports imports.json --out bundle/worklet.bundle.mjs worklet.mjs",
+    "link:ios": "bare-link --preset ios --out node_modules/react-native-bare-kit/ios/addons worklet.mjs",
+    "prebuild": "npm run bundle && npm run link:ios && expo prebuild -p ios",
+    "ios": "npm run bundle && npm run link:ios && expo run:ios"
+  },
+  "author": "Daniel Asaboro",
+  "license": "Apache-2.0",
+  "dependencies": {
+    "b4a": "^1.6.7",
+    "expo": "~55.0.23",
+    "expo-build-properties": "~55.0.9",
+    "expo-constants": "~55.0.7",
+    "expo-linking": "~55.0.15",
+    "expo-router": "~55.0.14",
+    "expo-system-ui": "~55.0.17",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
+    "react-native": "0.83.6",
+    "react-native-b4a": "^0.0.4",
+    "react-native-bare-kit": "^0.15.0",
+    "react-native-safe-area-context": "~5.6.0",
+    "react-native-screens": "~4.23.0",
+    "expo-clipboard": "~55.0.17",
+    "expo-file-system": "~55.0.26"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.10",
+    "prettier": "^3.3.3",
+    "prettier-config-holepunch": "^2.0.0",
+    "typescript": "^5.3.3",
+    "bare-link": "^4.1.0",
+    "bare-pack": "^3.0.2"
+  }
+}

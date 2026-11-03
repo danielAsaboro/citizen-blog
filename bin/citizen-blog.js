@@ -10,6 +10,7 @@
 import { parseArgs } from 'node:util'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
+import readline from 'node:readline'
 import Corestore from 'corestore'
 import Hyperswarm from 'hyperswarm'
 import b4a from 'b4a'
@@ -19,9 +20,12 @@ import { CitizenBlog, Citizen } from '../lib/blog.js'
 const USAGE = `citizen-blog <command> [options]
 
 Editors
-  create                          start a blog, print its key, keep seeding
-  add-member <commitment>         vet a member
-  remove-member <commitment>      remove a member
+  editor                          start (or reopen) your blog, print its key, keep
+                                  seeding, and take commands on stdin:
+                                    add <commitment>, remove <commitment>,
+                                    day [YYYY-MM-DD], feed
+  add-member <commitment>         vet a member (when no editor is running)
+  remove-member <commitment>      remove a member (when no editor is running)
   day [YYYY-MM-DD]                set today's day (burner slots reset daily)
 
 Members
@@ -82,14 +86,15 @@ async function run() {
       return
     }
 
+    case 'editor':
     case 'create':
     case 'add-member':
     case 'remove-member':
     case 'day': {
       const blog = await openEditor()
-      if (command === 'create') {
+      if (command === 'editor' || command === 'create') {
         console.log('Blog key:', b4a.toString(blog.key, 'hex'))
-        return seed()
+        return editorConsole(blog)
       }
       if (command === 'add-member') await blog.addMember(need(args[0], 'commitment'))
       if (command === 'remove-member') await blog.removeMember(need(args[0], 'commitment'))
@@ -161,6 +166,28 @@ async function linger(blog) {
   await blog.update()
   console.log('Sharing with peers for 10 seconds...')
   await new Promise((resolve) => setTimeout(resolve, 10000))
+}
+
+// The store is locked while the editor runs, so editor commands come in on
+// stdin instead of from a second process.
+async function editorConsole(blog) {
+  const rl = readline.createInterface({ input: process.stdin })
+  console.log('Commands: add <commitment>, remove <commitment>, day [YYYY-MM-DD], feed. Ctrl+C to stop.')
+  rl.on('line', async (line) => {
+    const [cmd, arg] = line.trim().split(/\s+/)
+    try {
+      if (cmd === 'add') await blog.addMember(need(arg, 'commitment'))
+      else if (cmd === 'remove') await blog.removeMember(need(arg, 'commitment'))
+      else if (cmd === 'day') await blog.setDay(arg)
+      else if (cmd === 'feed') return print(await blog.feed())
+      else if (cmd) return console.log('Unknown command:', cmd)
+      console.log('ok')
+    } catch (err) {
+      console.log('error:', err.message)
+    }
+  })
+  await new Promise((resolve) => process.once('SIGINT', resolve))
+  rl.close()
 }
 
 function seed() {

@@ -1,0 +1,7 @@
+{
+  "name": "node-constants-shim",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Node's `constants` builtin for Bare. snarkjs' file reader (fastfile) still imports it.",
+  "main": "index.js"
+}

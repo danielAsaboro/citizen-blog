@@ -1,0 +1,8 @@
+node_modules
+ios
+android
+bundle
+.expo
+artifacts/
+imports.json
+bundle/

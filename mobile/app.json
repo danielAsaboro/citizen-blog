@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "Citizen Blog",
+    "slug": "citizen-blog",
+    "version": "0.1.0",
+    "newArchEnabled": true,
+    "orientation": "default",
+    "scheme": "citizenblog",
+    "icon": "./assets/images/icon.png",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "image": "./assets/images/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.danielasaboro.citizenblog",
+      "infoPlist": {
+        "NSLocalNetworkUsageDescription": "Connects directly to other Citizen Blog peers on this network."
+      },
+      "appleTeamId": "9M889Y6W88"
+    },
+    "plugins": [
+      [
+        "expo-router"
+      ],
+      "./plugins/with-pod-deployment-target"
+    ]
+  }
+}

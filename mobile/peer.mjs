@@ -23,6 +23,7 @@ import { CitizenBlog } from '../lib/blog.js'
 import { Writer } from '../lib/writer.js'
 import { pseudonymOf } from '../lib/verify.js'
 import { semaphoreInputs, semaphoreProof } from '../lib/semaphore-inputs.js'
+import { fetchEvidence } from '../lib/evidence.js'
 import { BURNER_DAILY_LIMIT } from '../lib/view.js'
 
 const { IPC } = BareKit
@@ -97,6 +98,23 @@ const commands = {
     return null
   },
 
+  // Fetches one document a claim cites from the author's Hyperdrive, only its
+  // blocks, checks its SHA-256 and keeps a copy to show and to seed.
+  evidence: async ({ source }) => {
+    if (!blog) throw new Error('join a blog first')
+    const dir = `${root}/evidence`
+    const known = fs.existsSync(dir) && fs.readdirSync(dir).find((f) => f.startsWith(source.sha256))
+    if (known) return { found: true, path: `${dir}/${known}`, size: fs.statSync(`${dir}/${known}`).size }
+    const bytes = await fetchEvidence(store.namespace('evidence'), source)
+    if (!bytes) return { found: false }
+    // Named by hash, with an extension from the file's own first bytes so
+    // WebKit knows how to show it.
+    const file = `${dir}/${source.sha256}${extensionOf(bytes)}`
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(file, bytes)
+    return { found: true, path: file, size: bytes.byteLength }
+  },
+
   // The app's answer to a `prove` event.
   proved: ({ id, ok, proof, error }) => {
     const p = proofs.get(id)
@@ -145,19 +163,39 @@ function join(key, { reopen = false } = {}) {
       blog = new CitizenBlog(store.namespace('reader'), { bootstrap })
       await blog.ready()
     }
-    blog.base.on('update', () => sendState())
+    blog.base.on('update', () => {
+      dialSeeders()
+      sendState()
+    })
     fs.writeFileSync(`${root}/blog.txt`, key)
     await sendState()
     await swarm.join(blog.discoveryKey).flushed()
+    await dialSeeders()
     await sendState()
     return { key }
   })()
   return joining
 }
 
+// Editors publish their swarm keys in the view. Dialling them by key goes
+// straight over HyperDHT, holepunching through NAT, so a reader reaches a
+// seeder even before the topic lookup turns it up.
+const dialled = new Set()
+async function dialSeeders() {
+  if (!blog) return
+  for (const key of await blog.seeders()) {
+    const hex = b4a.toString(key, 'hex')
+    if (dialled.has(hex)) continue
+    dialled.add(hex)
+    swarm.joinPeer(key)
+  }
+}
+
 async function closeBlog() {
   if (!blog) return
   await swarm.leave(blog.discoveryKey).catch(() => {})
+  for (const hex of dialled) swarm.leavePeer(b4a.from(hex, 'hex'))
+  dialled.clear()
   if (writer) await writer.close()
   else await blog.close()
   writer = null
@@ -262,6 +300,14 @@ function remove(file) {
   try {
     fs.unlinkSync(`${root}/${file}`)
   } catch {}
+}
+
+function extensionOf(bytes) {
+  const head = b4a.toString(bytes.subarray(0, 8), 'latin1')
+  if (head.startsWith('%PDF')) return '.pdf'
+  if (head.startsWith('\x89PNG')) return '.png'
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return '.jpg'
+  return '.txt'
 }
 
 function minute() {

@@ -10,7 +10,8 @@ export type Claim = {
   amount: number // whole kobo
   currency: 'NGN' | 'USD'
   date: string // YYYY-MM-DD
-  source: { url?: string; sha256?: string; label: string }
+  // `drive` and `path`: a copy in the author's Hyperdrive (lib/evidence.js).
+  source: { url?: string; sha256?: string; drive?: string; path?: string; label: string }
 }
 
 export type Vote = {

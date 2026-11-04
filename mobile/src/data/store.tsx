@@ -57,6 +57,7 @@ type Store = {
   vote(id: string, stance: Stance, note: string): Promise<boolean>
   post(draft: Draft): Promise<string | null>
   resetProving(): void
+  evidence(source: Claim['source']): Promise<{ found: boolean; path?: string; size?: number }>
   refresh(): void
   set(patch: Overrides & { joinError?: string | null; onboarded?: boolean }): void
   clearOverrides(): void
@@ -228,6 +229,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       }
       const res = await write(() => peer.call<{ id: string }>('post', { body, mode: draft.mode }))
       return res ? res.id : null
+    },
+
+    evidence(source) {
+      return peer.call('evidence', { source })
     },
 
     resetProving() {

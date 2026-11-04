@@ -17,6 +17,7 @@ import b4a from 'b4a'
 import { createMember, close as closeProver } from '@testigo/authorship'
 import { CitizenBlog } from '../lib/blog.js'
 import { Citizen } from '../lib/citizen.js'
+import { fetchEvidence, mirrorEvidence } from '../lib/evidence.js'
 
 const USAGE = `citizen-blog <command> [options]
 
@@ -37,6 +38,7 @@ Members
 
 Anyone
   serve <blog>                    keep a copy and seed it
+  evidence <blog> <post> [--out file]  fetch the first document a post cites
   feed <blog> [--politician slug]
   politician <blog> <slug>
   reputation <blog> <pseudonym>
@@ -51,6 +53,7 @@ const { positionals, values } = parseArgs({
     burner: { type: 'boolean', default: false },
     slot: { type: 'string', default: '0' },
     note: { type: 'string' },
+    out: { type: 'string' },
     politician: { type: 'string' },
     help: { type: 'boolean', short: 'h' }
   }
@@ -66,7 +69,12 @@ if (!command || values.help) {
 const dir = values.dir
 await mkdir(dir, { recursive: true })
 const store = new Corestore(join(dir, 'corestore'))
-const swarm = new Hyperswarm()
+await store.ready()
+// Editors and seeders keep one swarm key, published in the blog so readers
+// can dial them directly over HyperDHT. Members get a fresh key each run, so
+// their connections can't be linked across sessions by key.
+const SEEDS = ['editor', 'create', 'add-member', 'remove-member', 'day', 'serve']
+const swarm = new Hyperswarm(SEEDS.includes(command) ? { keyPair: await store.createKeyPair('citizen-blog/swarm') } : {})
 let peer = null
 
 try {
@@ -95,6 +103,7 @@ async function run() {
       const blog = await openEditor()
       if (command === 'editor' || command === 'create') {
         console.log('Blog key:', b4a.toString(blog.key, 'hex'))
+        keepEvidence(blog)
         return editorConsole(blog)
       }
       if (command === 'add-member') await blog.addMember(need(args[0], 'commitment'))
@@ -116,7 +125,7 @@ async function run() {
         return linger(citizen.blog)
       }
 
-      const body = JSON.parse(await readFile(need(args[1], 'report.json'), 'utf-8'))
+      const body = await readReport(need(args[1], 'report.json'))
       if (values.burner) {
         const { id, burner } = await citizen.reportAnonymously(body, { slot: Number(values.slot) })
         console.log('Burner post:', id)
@@ -127,6 +136,7 @@ async function run() {
     }
 
     case 'serve':
+    case 'evidence':
     case 'feed':
     case 'politician':
     case 'reputation': {
@@ -135,7 +145,11 @@ async function run() {
       await joinSwarm(blog, blog.discoveryKey)
       await blog.update()
 
-      if (command === 'serve') return seed()
+      if (command === 'serve') {
+        keepEvidence(blog)
+        return seed()
+      }
+      if (command === 'evidence') return saveEvidence(blog)
       if (command === 'feed') return print(await blog.feed({ politician: values.politician || null }))
       if (command === 'politician') return print(await blog.politician(need(args[1], 'slug')))
       return print(await blog.reputation(need(args[1], 'pseudonym')))
@@ -151,6 +165,8 @@ async function openEditor() {
   const blog = (peer = new CitizenBlog(store.namespace('editor')))
   await blog.ready()
   await joinSwarm(blog, blog.discoveryKey)
+  const me = b4a.toString(swarm.keyPair.publicKey, 'hex')
+  if (!(await blog.seeders()).some((k) => b4a.toString(k, 'hex') === me)) await blog.addSeeder(swarm.keyPair.publicKey)
   return blog
 }
 
@@ -160,6 +176,45 @@ async function joinSwarm(replicator, discoveryKey) {
   await discovery.flushed()
   // Give the first peers a moment to connect.
   await swarm.flush()
+  // Then dial the editors' seeders by key, which holepunches straight to them.
+  const blog = replicator.blog || replicator
+  await blog.update()
+  for (const key of await blog.seeders()) {
+    if (!b4a.equals(key, swarm.keyPair.publicKey)) swarm.joinPeer(key)
+  }
+}
+
+// Claims may name a local file as `source.file`; it goes into the author's
+// Hyperdrive and the claim cites it by hash (lib/evidence.js).
+async function readReport(file) {
+  const body = JSON.parse(await readFile(file, 'utf-8'))
+  if (!body.postedAt) body.postedAt = minute()
+  for (const claim of body.claims || []) {
+    if (claim.source && typeof claim.source.file === 'string') claim.source.file = await readFile(claim.source.file)
+  }
+  return body
+}
+
+// Seeders mirror every document a post cites, as posts arrive.
+function keepEvidence(blog) {
+  let running = null
+  const run = () => {
+    if (!running) running = blog.feed({ limit: 1000 }).then((f) => mirrorEvidence(store.namespace('evidence'), f.filter(Boolean))).catch(() => {}).finally(() => (running = null))
+    return running
+  }
+  blog.base.on('update', run)
+  run()
+}
+
+async function saveEvidence(blog) {
+  const post = await blog.post(need(args[1], 'post id'))
+  const source = post && post.body.claims.map((c) => c.source).find((s) => s.drive)
+  if (!source) throw new Error('that post cites no document held by peers')
+  const bytes = await fetchEvidence(store.namespace('reader'), source)
+  if (!bytes) throw new Error('no peer has that document right now')
+  const out = values.out || source.sha256
+  await writeFile(out, bytes)
+  console.log(`Saved ${bytes.byteLength} bytes to ${out}. SHA-256 matches the claim.`)
 }
 
 // Right after connecting the member list may not have arrived yet.

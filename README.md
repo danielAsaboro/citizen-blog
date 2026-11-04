@@ -29,6 +29,19 @@ Research prototype. Unaudited. Not safe yet for anyone a state or a cartel is lo
 
 The anonymous authorship code is shared with Testigo: this package depends on `../testigo/packages/authorship` rather than copying it. The pseudonym mode in `lib/writer.js` is the part to move into that package once both projects settle on it.
 
+## The Holepunch stack, piece by piece
+
+| Module | What it does here | Where |
+| --- | --- | --- |
+| Autobase | One multi-writer log. Editors are real writers; citizens append `optimistic` blocks that `apply` acks only after checking their Semaphore proof | `lib/blog.js`, `lib/view.js` |
+| Hyperbee | The view every peer builds from the log: posts, votes, reputation, totals, members, roots, seeders, all key-ranged for feed and per-politician reads | `lib/view.js`, `lib/blog.js` |
+| Hypercore | Under all of it: each writer core, the view, and each evidence drive's metadata and blob cores. Evidence is fetched sparsely, block by block | `lib/evidence.js` |
+| Hyperdrive | Each author's documents (contract PDFs, budget scans). A claim cites `{ sha256, drive, path }`; readers fetch one file on demand and check the hash; seeders mirror every cited file with `drive.get` so documents outlive their author | `lib/evidence.js`, `bin/citizen-blog.js` |
+| Corestore | One store per device; namespaces keep the pseudonym, each burner and each burner's drive apart so nothing links them, and one replication stream carries them all | `lib/writer.js`, `mobile/peer.mjs` |
+| Hyperswarm | Peers find each other on the blog's discovery key. Editors and seeders use a stable key from `corestore.createKeyPair()`; members get a fresh one each run | `bin/citizen-blog.js`, `mobile/peer.mjs` |
+| HyperDHT | Editors publish their swarm keys in the view (`meta/seeders`); readers `swarm.joinPeer()` them, a direct DHT dial that holepunches through NAT without waiting on the topic lookup | `lib/view.js`, `mobile/peer.mjs`, `test/stack.test.js` |
+| Protomux (wakeup) | Carries wakeup hints on the same stream, so peers learn about citizens' writer cores even though citizens are never added as writers | `lib/writer.js` |
+
 ## Run it
 
 Needs Node 20+ and Testigo checked out next to this folder.
@@ -58,6 +71,7 @@ npx citizen-blog feed <blog-key>
 | File | What it does |
 | --- | --- |
 | `lib/blog.js` | `CitizenBlog`: the Autobase and every read. No prover, so it runs on iOS |
+| `lib/evidence.js` | Evidence documents in Hyperdrive: attach, sparse fetch with SHA-256 check, seeder mirroring |
 | `lib/semaphore-inputs.js` | Semaphore circuit inputs and proof packing for native provers |
 | `lib/writer.js` | `Writer`: a member's pseudonym and burner posts, with the prover passed in |
 | `lib/citizen.js` | `Citizen`: a `Writer` that proves with snarkjs in Node |

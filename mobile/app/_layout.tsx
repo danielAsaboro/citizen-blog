@@ -35,6 +35,7 @@ function Navigation() {
         <Stack.Protected guard={onboarded}>
           <Stack.Screen name='(tabs)' />
           <Stack.Screen name='compose' options={{ presentation: 'modal' }} />
+          <Stack.Screen name='evidence' options={{ presentation: 'modal' }} />
         </Stack.Protected>
       </Stack>
     </ThemeProvider>

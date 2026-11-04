@@ -10,7 +10,7 @@ import { Skeleton } from './ui'
 export function ReportRow({ report, politicianName }: { report: Report; politicianName: string }) {
   const c = useColors()
   const total = report.claims.reduce((s, cl) => s + cl.amount, 0)
-  const byline = `${report.author ? `Pseudonym ${report.author.slice(0, 4)}` : 'Anonymous'} · ${report.votes.length} ${report.votes.length === 1 ? 'vote' : 'votes'} · ${ago(report.postedAt)}`
+  const byline = [report.author ? `Pseudonym ${report.author.slice(0, 4)}` : 'Anonymous', `${report.votes.length} ${report.votes.length === 1 ? 'vote' : 'votes'}`, ago(report.postedAt)].filter(Boolean).join(' · ')
   return (
     <Pressable
       onPress={() => router.push(`/reports/${report.id}`)}

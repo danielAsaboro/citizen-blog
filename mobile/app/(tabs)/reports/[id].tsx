@@ -1,9 +1,9 @@
 // One report: the receipt, the story, its sources, who backs it, and voting.
 import { useEffect, useRef, useState } from 'react'
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
-import { Stack, useLocalSearchParams } from 'expo-router'
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
+import { Stack, router, useLocalSearchParams } from 'expo-router'
 import { politicianOf, useStore } from '../../../src/data/store'
-import type { Report, Stance, Vote } from '../../../src/data/types'
+import type { Claim, Report, Stance, Vote } from '../../../src/data/types'
 import { ago, longDate } from '../../../src/format'
 import { ProvingCard } from '../../../src/proving'
 import { Receipt } from '../../../src/receipt'
@@ -38,14 +38,14 @@ export default function ReportScreen() {
     <View style={{ gap: space.lg, flex: 1 }}>
       <Text style={[type.title, { color: c.text }]}>{report.title}</Text>
       <Text style={[type.caption, { color: c.muted }]}>
-        {report.author ? `Pseudonym ${report.author.slice(0, 8)}` : 'Anonymous, no reputation'} · {ago(report.postedAt)}
+        {[report.author ? `Pseudonym ${report.author.slice(0, 8)}` : 'Anonymous, no reputation', ago(report.postedAt)].filter(Boolean).join(' · ')}
       </Text>
       <Text style={[type.body, { color: c.text }]}>{report.text}</Text>
 
       <View style={{ gap: space.sm, marginTop: space.sm }}>
         <SectionTitle>Sources</SectionTitle>
         {report.claims.map((cl, i) => (
-          <SourceRow key={i} label={cl.source.label} url={cl.source.url} hash={cl.source.sha256} date={cl.date} />
+          <SourceRow key={i} source={cl.source} date={cl.date} />
         ))}
       </View>
 
@@ -82,24 +82,56 @@ export default function ReportScreen() {
   )
 }
 
-function SourceRow({ label, url, hash, date }: { label: string; url?: string; hash?: string; date: string }) {
+// A link opens in the browser. A document held in the author's Hyperdrive is
+// fetched from peers on the first tap (only its blocks), checked against the
+// claim's SHA-256, then opened from this device's copy.
+function SourceRow({ source, date }: { source: Claim['source']; date: string }) {
   const c = useColors()
+  const store = useStore()
+  const { label, url, sha256: hash, drive } = source
+  const [state, setState] = useState<'idle' | 'fetching' | 'missing' | 'failed'>('idle')
+  const [size, setSize] = useState<number | null>(null)
+
+  async function open() {
+    if (url && !drive) return Linking.openURL(url)
+    setState('fetching')
+    try {
+      const res = await store.evidence(source)
+      if (!res.found) return setState('missing')
+      setSize(res.size ?? null)
+      setState('idle')
+      router.push({ pathname: '/evidence', params: { path: res.path, label } })
+    } catch {
+      setState('failed')
+    }
+  }
+
+  const meta =
+    state === 'fetching' ? 'Fetching from peers' :
+    state === 'missing' ? 'No peer has this document right now' :
+    state === 'failed' ? 'This copy doesn’t match the claim, so it was refused' :
+    drive ? `${size ? `${formatSize(size)} · SHA-256 checked` : 'Held by peers'} · ${longDate(date)}` :
+    url && label !== url.replace(/^https:\/\//, '') ? `${url.replace(/^https:\/\//, '')} · ${longDate(date)}` :
+    !url ? `sha256 ${hash?.slice(0, 16)}… · ${longDate(date)}` : longDate(date)
+
   return (
     <Pressable
-      disabled={!url}
-      onPress={() => url && Linking.openURL(url)}
+      disabled={(!url && !drive) || state === 'fetching'}
+      onPress={open}
       style={({ pressed }) => [d.source, { backgroundColor: pressed ? c.raised : c.card, borderColor: c.line }]}
     >
-      <Icon name={url ? 'link' : 'doc.badge.ellipsis'} size={16} />
+      <Icon name={drive ? 'doc.text' : url ? 'link' : 'doc.badge.ellipsis'} size={16} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[type.callout, { color: c.text }]}>{label}</Text>
-        <Text style={[type.figure, { color: c.muted }]} numberOfLines={1}>
-          {url && label !== url.replace(/^https:\/\//, '') ? `${url.replace(/^https:\/\//, '')} · ` : !url ? `sha256 ${hash?.slice(0, 16)}… · ` : ''}{longDate(date)}
-        </Text>
+        <Text style={[type.figure, { color: state === 'failed' ? c.disputed : c.muted }]} numberOfLines={1}>{meta}</Text>
       </View>
-      {url && <Icon name='arrow.up.right' size={13} color={c.muted} />}
+      {state === 'fetching' ? <ActivityIndicator color={c.muted} /> : (url || drive) && <Icon name={drive ? 'chevron.right' : 'arrow.up.right'} size={13} color={c.muted} />}
     </Pressable>
   )
+}
+
+function formatSize(bytes: number) {
+  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 function VoteRow({ vote }: { vote: Vote }) {

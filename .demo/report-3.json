@@ -1,0 +1,8 @@
+{
+  "politician": { "slug": "adaeze-okafor", "name": "Adaeze Okafor", "office": "Commissioner for Works" },
+  "title": "Budget line 214 is the same road as line 198 last year",
+  "text": "The scanned budget page is attached. Line 214 of the 2025 budget repeats line 198 of 2024: same road, same contractor.",
+  "claims": [
+    { "kind": "budget", "amount": 450000000000, "currency": "NGN", "date": "2025-03-14", "source": { "file": ".demo/budget-2025-p214.pdf", "label": "2025 budget, page 214 (scan)" } }
+  ]
+}

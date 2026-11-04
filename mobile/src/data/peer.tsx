@@ -28,7 +28,7 @@ export type PeerPost = {
     title: string
     text?: string
     postedAt?: string
-    claims: { kind: string; amount: number; currency: string; date: string; source: { url?: string; sha256?: string; label?: string } }[]
+    claims: { kind: string; amount: number; currency: string; date: string; source: { url?: string; sha256?: string; drive?: string; path?: string; label?: string } }[]
   }
   voteList: { pseudonym: string; stance: 'confirm' | 'dispute'; weight: number; note: string; at: string | null }[]
 }

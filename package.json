@@ -26,6 +26,7 @@
     "corestore": "^7.16.1",
     "hyperbee": "^2.27.3",
     "hypercore-crypto": "^3.7.0",
+    "hyperdrive": "^13.3.4",
     "hyperswarm": "^4.17.2",
     "node-constants-shim": "file:mobile/shims/node-constants",
     "poseidon-lite": "^0.3.0",

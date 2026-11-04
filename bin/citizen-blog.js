@@ -24,7 +24,7 @@ Editors
   editor                          start (or reopen) your blog, print its key, keep
                                   seeding, and take commands on stdin:
                                     add <commitment>, remove <commitment>,
-                                    day [YYYY-MM-DD], feed
+                                    day [YYYY-MM-DD], name <text>, feed
   add-member <commitment>         vet a member (when no editor is running)
   remove-member <commitment>      remove a member (when no editor is running)
   day [YYYY-MM-DD]                set today's day (burner slots reset daily)
@@ -108,10 +108,10 @@ async function run() {
       const member = await loadMember()
       const citizen = (peer = await Citizen.open(store, blogKey(), member))
       await joinSwarm(citizen, citizen.blog.discoveryKey)
-      await citizen.blog.update()
+      await waitForMembership(citizen, member)
 
       if (command === 'vote') {
-        await citizen.vote(need(args[1], 'post id'), need(args[2], 'confirm or dispute'), values.note)
+        await citizen.vote(need(args[1], 'post id'), need(args[2], 'confirm or dispute'), values.note, { at: minute() })
         console.log('Vote sent.')
         return linger(citizen.blog)
       }
@@ -162,6 +162,17 @@ async function joinSwarm(replicator, discoveryKey) {
   await swarm.flush()
 }
 
+// Right after connecting the member list may not have arrived yet.
+async function waitForMembership(citizen, member, timeout = 20000) {
+  const commitment = member.commitment.toString()
+  const until = Date.now() + timeout
+  while (Date.now() < until) {
+    await citizen.blog.update()
+    if ((await citizen.blog.members()).includes(commitment)) return
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+}
+
 // Stay connected long enough for at least one peer to pull what we wrote.
 async function linger(blog) {
   await blog.update()
@@ -173,13 +184,14 @@ async function linger(blog) {
 // stdin instead of from a second process.
 async function editorConsole(blog) {
   const rl = readline.createInterface({ input: process.stdin })
-  console.log('Commands: add <commitment>, remove <commitment>, day [YYYY-MM-DD], feed. Ctrl+C to stop.')
+  console.log('Commands: add <commitment>, remove <commitment>, day [YYYY-MM-DD], name <text>, feed. Ctrl+C to stop.')
   rl.on('line', async (line) => {
     const [cmd, arg] = line.trim().split(/\s+/)
     try {
       if (cmd === 'add') await blog.addMember(need(arg, 'commitment'))
       else if (cmd === 'remove') await blog.removeMember(need(arg, 'commitment'))
       else if (cmd === 'day') await blog.setDay(arg)
+      else if (cmd === 'name') await blog.setName(line.trim().slice(5))
       else if (cmd === 'feed') return print(await blog.feed())
       else if (cmd) return console.log('Unknown command:', cmd)
       console.log('ok')
@@ -209,6 +221,10 @@ async function loadMember() {
 
 function blogKey() {
   return b4a.from(need(args[0], 'blog key'), 'hex')
+}
+
+function minute() {
+  return new Date().toISOString().slice(0, 16) + 'Z'
 }
 
 function need(value, name) {

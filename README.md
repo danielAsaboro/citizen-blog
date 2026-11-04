@@ -27,7 +27,7 @@ Research prototype. Unaudited. Not safe yet for anyone a state or a cartel is lo
 - **Reputation.** A vote weighs `1 + floor(log2(1 + reputation))`, capped at 4. A post is confirmed at +3 and disputed at -3, and the author's reputation moves by each vote's weight. Only pseudonyms vote, one vote per post, never on their own posts.
 - **Money.** Each claim is an asset, contract, budget line, donation or expense, in whole minor units with a currency and the SHA-256 of the source document. Politician totals keep *reported* and *confirmed* separately; confirmed only counts posts the community has backed.
 
-The anonymous authorship code is shared with Testigo: this package depends on `../testigo/packages/authorship` rather than copying it. The pseudonym mode in `lib/pseudonym.js` is the part to move into that package once both projects settle on it.
+The anonymous authorship code is shared with Testigo: this package depends on `../testigo/packages/authorship` rather than copying it. The pseudonym mode in `lib/writer.js` is the part to move into that package once both projects settle on it.
 
 ## Run it
 
@@ -58,11 +58,12 @@ npx citizen-blog feed <blog-key>
 | File | What it does |
 | --- | --- |
 | `lib/blog.js` | `CitizenBlog`: the Autobase and every read. No prover, so it runs on iOS |
-| `lib/citizen.js` | `Citizen`: a member's pseudonym and burner posts, with proofs |
+| `lib/semaphore-inputs.js` | Semaphore circuit inputs and proof packing for native provers |
+| `lib/writer.js` | `Writer`: a member's pseudonym and burner posts, with the prover passed in |
+| `lib/citizen.js` | `Citizen`: a `Writer` that proves with snarkjs in Node |
 | `lib/view.js` | `apply`: editor ops, proof checks, votes, totals |
 | `lib/verify.js` | Every proof check, scopes and messages, with no snarkjs |
 | `lib/groth16.js` | Semaphore's Groth16 check on `@noble/curves`, pure JavaScript |
-| `lib/pseudonym.js` | Pseudonym proofs and the derived writer key pair |
 | `mobile/` | iPad and iPhone app: a Bare worklet runs `CitizenBlog`, React Native draws it |
 | `lib/reputation.js` | Vote weight and status thresholds, pure functions |
 | `lib/report.js` | Report and vote validation, canonical hashing, claim totals |
@@ -70,15 +71,26 @@ npx citizen-blog feed <blog-key>
 
 ## On iPad
 
-`mobile/` is an Expo app with the peer in a Bare worklet. It joins a blog, checks every proof itself, shows reports, votes and totals as they arrive, and seeds the blog to other peers.
+`mobile/` is an Expo app with the peer in a Bare worklet (`mobile/peer.mjs`). It makes the member key on the device, joins a blog from a key or a `citizenblog://join/<key>` link, checks every proof itself, seeds the blog, and posts and votes under the member's pseudonym or anonymously.
 
-It can't post or vote yet. iOS runs Bare's V8 without a JIT, which turns WebAssembly off, and snarkjs needs WebAssembly to prove. Checking proofs works because `lib/groth16.js` does it in plain JavaScript, and every peer uses it so they always agree. Posting from a phone needs a native prover such as rapidsnark.
+iOS runs Bare's V8 without a JIT, which turns WebAssembly off, and snarkjs needs WebAssembly to prove. So the worklet builds the circuit inputs (`lib/semaphore-inputs.js`) and asks the app for each proof. The app proves natively with iden3's [circom-witnesscalc](https://github.com/iden3/circom-witnesscalc) and [rapidsnark](https://github.com/iden3/rapidsnark), about 0.3 s per proof in the simulator. If that fails it falls back to a hidden WebView (`mobile/prover/`), where WebKit keeps WebAssembly on, at about 7 s. Neither path touches the network, and the circuit ships inside the app. Checking proofs stays in the worklet with `lib/groth16.js`.
+
+The native witness needs a graph of the circuit, `mobile/assets/semaphore/semaphore-16.wcd`. It is checked in; `mobile/scripts/build-witness-graph.sh` rebuilds it, pinned to the witnesscalc version the iOS pod expects.
 
 ```bash
-cd mobile && npm install && npm run prebuild
+cd mobile && npm install && node scripts/build-prover.mjs && npm run prebuild
 ```
 
-Then build `ios/CitizenBlog.xcworkspace` for the device. Open a blog with `citizenblog://join/<key>`.
+### Try it with the Mac
+
+```bash
+mkfifo .demo/editor.in
+tail -f .demo/editor.in | npx citizen-blog editor --dir .demo/editor   # prints the blog key
+echo "name Lagos Public Money" > .demo/editor.in
+echo "day" > .demo/editor.in
+```
+
+Open `citizenblog://join/<blog key>` on the iPad, create the member key, then add its commitment (shown under the QR code) with `echo "add <commitment>" > .demo/editor.in`. The app switches to member as soon as the editor's block arrives.
 
 ## Limits
 

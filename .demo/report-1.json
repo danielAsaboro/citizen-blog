@@ -1,0 +1,9 @@
+{
+  "politician": { "slug": "adaeze-okafor", "name": "Adaeze Okafor", "office": "Commissioner for Works" },
+  "title": "Same 12 km road paid for in two budgets",
+  "text": "The Ikorodu to Itoikin road appears as a new contract in both the 2024 and the 2025 state budgets, with the same contractor and the same length. Only one road exists.",
+  "postedAt": "2026-11-03T20:30Z",
+  "claims": [
+    { "kind": "contract", "amount": 450000000000, "currency": "NGN", "date": "2025-03-14", "source": { "url": "https://example.org/budget-2025.pdf", "label": "2025 budget, page 214" } }
+  ]
+}

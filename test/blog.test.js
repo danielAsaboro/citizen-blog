@@ -1,7 +1,9 @@
 import test from 'brittle'
 import Corestore from 'corestore'
-import { close, createGroup } from '@testigo/authorship'
-import { provePseudonym } from '../lib/pseudonym.js'
+import { close } from '@testigo/authorship'
+import { nodeProver } from '../lib/citizen.js'
+import { contentMessage, pseudonymScope } from '../lib/verify.js'
+import { artifactPaths } from '@testigo/authorship'
 import { contentHash } from '../lib/report.js'
 import { CitizenBlog } from '../lib/blog.js'
 import { setup, report, replicateAll, eventually } from './helpers.js'
@@ -119,15 +121,15 @@ test('a removed member can no longer post', async (t) => {
   t.is((await editor.members()).length, 2)
 
   // Whoever seized Carol's phone still has her identity and an old member list.
-  const stale = createGroup(members.map((m) => m.commitment))
+  const stale = members.map((m) => m.commitment.toString())
   const body = report({ title: 'Planted story' })
-  const auth = await provePseudonym({
+  const proof = await nodeProver(artifactPaths())({
     member: members[2],
-    group: stale,
-    groupId: editor.groupId,
-    writerKey: carol.blog.base.local.key,
-    contentHash: contentHash(body)
+    commitments: stale,
+    message: contentMessage(carol.blog.base.local.key, contentHash(body)),
+    scope: pseudonymScope(editor.groupId)
   })
+  const auth = { mode: 'pseudonym', groupId: editor.groupId, proof }
   await carol.blog.base.append({ type: 'report', body, auth }, { optimistic: true })
   await sync()
 

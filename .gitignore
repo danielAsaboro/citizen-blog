@@ -3,3 +3,8 @@ node_modules/
 .scratch/
 .ed/
 .alice/
+.demo/*/
+.DS_Store
+.demo/editor.in
+mobile/assets/semaphore/*.wasm
+mobile/assets/semaphore/*.zkey

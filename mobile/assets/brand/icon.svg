@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- App icon: the mark on ledger paper. iOS applies the corner mask. -->
+  <rect width="1024" height="1024" fill="#EFE7D8"/>
+  <g stroke="#1F1B16" stroke-opacity="0.07" stroke-width="4">
+    <path d="M0 176h1024M0 288h1024M0 400h1024M0 512h1024M0 624h1024M0 736h1024M0 848h1024"/>
+  </g>
+  <path d="M152 0v1024" stroke="#B8361E" stroke-opacity="0.35" stroke-width="6"/>
+  <g transform="translate(512 512) scale(11) translate(-32 -29)">
+    <path d="M14 6h36v46l-4.5-3-4.5 3-4.5-3L32 52l-4.5-3-4.5 3-4.5-3L14 52V6z" fill="#FBF8F2" stroke="#1F1B16" stroke-width="2.6" stroke-linejoin="round"/>
+    <path fill="none" d="M21 17h22M21 25h22M21 33h13" stroke="#1F1B16" stroke-width="2.6" stroke-linecap="round"/>
+    <g transform="rotate(-12 45 44)">
+      <circle cx="45" cy="44" r="12" fill="#B8361E"/>
+      <circle cx="45" cy="44" r="9" fill="none" stroke="#FBF8F2" stroke-opacity="0.55" stroke-width="1.2"/>
+      <path d="M40 44.5l3.5 3.5 6.5-7" fill="none" stroke="#FBF8F2" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+  </g>
+</svg>

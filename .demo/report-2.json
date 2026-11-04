@@ -1,0 +1,9 @@
+{
+  "politician": { "slug": "tunde-bakare-ola", "name": "Tunde Bakare-Ola", "office": "Local government chairman" },
+  "title": "Ambulance bought in March, never delivered",
+  "text": "The council paid for an ambulance in March. The health centre it was meant for still has none.",
+  "postedAt": "2026-11-03T20:35Z",
+  "claims": [
+    { "kind": "expense", "amount": 18600000000, "currency": "NGN", "date": "2026-03-02", "source": { "url": "https://example.org/council-march.pdf", "label": "Council spending, March" } }
+  ]
+}

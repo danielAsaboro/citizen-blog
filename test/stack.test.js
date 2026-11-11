@@ -121,7 +121,8 @@ test('a member hands a post to a seeder over a one-off HyperDHT dial', async (t)
 
   const store = new Corestore(await t.tmp())
   const citizen = await Citizen.open(store, editor.key, member, {
-    submit: submitOver(dialSeeder(() => citizen.blog, { bootstrap: testnet.bootstrap }))
+    submit: submitOver(dialSeeder(() => citizen.blog, { bootstrap: testnet.bootstrap })),
+    minGroup: 0
   })
   const swarm = new Hyperswarm({ bootstrap: testnet.bootstrap })
   swarm.on('connection', (c) => citizen.replicate(c))

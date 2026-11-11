@@ -83,12 +83,12 @@ const commands = {
     await sendState()
   },
 
-  post: async ({ body, mode }) => {
+  post: async ({ body, mode, allowSmallGroup }) => {
     const w = await needWriter()
     // No time from this device's clock goes in: the seeder stamps the hour.
     if (mode === 'burner') {
       const slot = await nextBurnerSlot()
-      const { id } = await w.reportAnonymously(body, { slot })
+      const { id } = await w.reportAnonymously(body, { slot, allowSmallGroup: !!allowSmallGroup })
       burnersUsed.count++
       fs.writeFileSync(`${root}/burners.json`, JSON.stringify(burnersUsed))
       sendState()

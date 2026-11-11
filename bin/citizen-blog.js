@@ -52,6 +52,7 @@ Anyone
 
 Options
   --dir <path>   where to keep data (default .citizen-blog)
+  --small-group  report --burner: send even when the blog has under 5 members
   --dev          editor: list handed-over posts at once, not in held batches`
 
 const { positionals, values } = parseArgs({
@@ -59,6 +60,7 @@ const { positionals, values } = parseArgs({
   options: {
     dir: { type: 'string', default: '.citizen-blog' },
     burner: { type: 'boolean', default: false },
+    'small-group': { type: 'boolean', default: false },
     dev: { type: 'boolean', default: false },
     slot: { type: 'string', default: '0' },
     note: { type: 'string' },
@@ -138,7 +140,7 @@ async function run() {
 
       const body = await readReport(need(args[1], 'report.json'))
       if (values.burner) {
-        const { id } = await citizen.reportAnonymously(body, { slot: Number(values.slot) })
+        const { id } = await citizen.reportAnonymously(body, { slot: Number(values.slot), allowSmallGroup: values['small-group'] })
         console.log('Burner post:', id)
       } else {
         console.log('Post:', await citizen.report(body))

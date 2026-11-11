@@ -52,7 +52,7 @@ export async function setup(t, n, { submit = false, tick = 0, jitter = 0 } = {})
   for (const member of members) {
     const store = new Corestore(await t.tmp())
     stores.push(store)
-    citizens.push(await Citizen.open(store, editor.key, member, submit ? { submit: submitOver(tcp(port)) } : {}))
+    citizens.push(await Citizen.open(store, editor.key, member, submit ? { submit: submitOver(tcp(port)), minGroup: 0 } : {}))
   }
 
   const streams = replicateAll([editor, ...citizens])

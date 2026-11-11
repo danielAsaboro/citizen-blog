@@ -5,7 +5,22 @@
 // one (set()), so every loading, failed and removed state can be reviewed
 // without staging it on the network. clearOverrides() goes back to live.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Alert } from 'react-native'
 import { usePeer, type PeerPost, type PeerState } from './peer'
+
+function confirmSmallGroup(members: number) {
+  return new Promise<boolean>((resolve) =>
+    Alert.alert(
+      'This blog is very small',
+      `Only ${members} ${members === 1 ? 'member has' : 'members have'} joined. An anonymous post from so few is easy to trace back to you. Wait until more people have joined, or post knowing that.`,
+      [
+        { text: 'Don’t post', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Post anyway', style: 'destructive', onPress: () => resolve(true) }
+      ],
+      { cancelable: false }
+    )
+  )
+}
 import type { Claim, LoadState, Membership, Network, Politician, Proving, Report, Reputation, Stance } from './types'
 
 export type Draft = {
@@ -227,7 +242,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         ...(draft.text.trim() ? { text: draft.text.trim() } : {}),
         claims: [{ kind: draft.kind, amount, currency: 'NGN', date: draft.date, source: { url, label: url.replace(/^https:\/\//, '') } }]
       }
-      const res = await write(() => peer.call<{ id: string }>('post', { body, mode: draft.mode }))
+      // A proof hides an anonymous author among the blog's members and no
+      // further. With very few of them, say so and let the author decide.
+      const few = draft.mode === 'burner' && (live?.members ?? 0) < 5
+      if (few && !(await confirmSmallGroup(live?.members ?? 0))) return null
+      const res = await write(() => peer.call<{ id: string }>('post', { body, mode: draft.mode, allowSmallGroup: few }))
       return res ? res.id : null
     },
 

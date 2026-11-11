@@ -95,6 +95,17 @@ test('the seeder cannot change a word of what it relays', async (t) => {
   t.is(feed[0].body.title, 'What I wrote')
 })
 
+test('an anonymous post from a tiny group is refused unless the author insists', async (t) => {
+  const { editor, citizens } = await setup(t, 2, { submit: true })
+  const [alice] = citizens
+  alice.minGroup = 5
+
+  const err = await alice.reportAnonymously(report()).catch((e) => e)
+  t.is(err.code, 'SMALL_GROUP')
+  const { id } = await alice.reportAnonymously(report(), { allowSmallGroup: true })
+  t.ok(await eventually(() => editor.post(id)))
+})
+
 test('teardown', async () => {
   await close()
 })

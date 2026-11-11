@@ -4,6 +4,9 @@
 //
 // It holds the member's secret, joins and seeds the blog, checks every proof
 // with the same lib/ the Mac uses, and posts and votes through lib/writer.js.
+// It never writes to the network itself: each post or vote is handed to one
+// of the blog's seeders (lib/submit.js), which appends it a little later, so
+// no core authored on this device ever exists for a peer to trace.
 // Making a proof needs WebAssembly, which iOS turns off here, so the peer
 // builds the circuit inputs and asks the app for each proof (a `prove`
 // event). The app proves natively, or in a hidden WebView as a fallback.
@@ -21,15 +24,20 @@ import b4a from 'b4a'
 import { Identity } from '@semaphore-protocol/identity'
 import { CitizenBlog } from '../lib/blog.js'
 import { Writer } from '../lib/writer.js'
+import { submitOver } from '../lib/submit.js'
+import { dialSeeder } from '../lib/dial.js'
 import { pseudonymOf } from '../lib/verify.js'
 import { semaphoreInputs, semaphoreProof } from '../lib/semaphore-inputs.js'
 import { fetchEvidence } from '../lib/evidence.js'
+import { changesSince, fullState } from '../lib/snapshot.js'
 import { BURNER_DAILY_LIMIT } from '../lib/view.js'
 
 const { IPC } = BareKit
 const [documents] = Bare.argv
 const root = decodeURIComponent(documents.replace(/^file:\/\//, '')).replace(/\/$/, '') + '/citizen-blog'
 fs.mkdirSync(root, { recursive: true })
+// An outbox left by a crash mid-post: nothing in it is needed again
+for (const f of fs.readdirSync(root)) if (f.startsWith('outbox-')) fs.rmSync(`${root}/${f}`, { recursive: true, force: true })
 
 const store = new Corestore(`${root}/store`)
 const swarm = new Hyperswarm()
@@ -77,7 +85,7 @@ const commands = {
 
   post: async ({ body, mode }) => {
     const w = await needWriter()
-    body = { ...body, postedAt: minute() }
+    // No time from this device's clock goes in: the seeder stamps the hour.
     if (mode === 'burner') {
       const slot = await nextBurnerSlot()
       const { id } = await w.reportAnonymously(body, { slot })
@@ -93,7 +101,7 @@ const commands = {
 
   vote: async ({ post, stance, note }) => {
     const w = await needWriter()
-    await w.vote(post, stance, note || undefined, { at: minute() })
+    await w.vote(post, stance, note || undefined)
     sendState()
     return null
   },
@@ -157,7 +165,7 @@ function join(key, { reopen = false } = {}) {
     await closeBlog()
     const bootstrap = b4a.from(key, 'hex')
     if (member) {
-      writer = await Writer.open(store, bootstrap, member, { generate: proveInApp })
+      writer = await Writer.open(store, bootstrap, member, { generate: proveInApp, submit: submitOver(dialSeeder(() => blog)), outbox })
       blog = writer.blog
     } else {
       blog = new CitizenBlog(store.namespace('reader'), { bootstrap })
@@ -192,6 +200,7 @@ async function dialSeeders() {
 }
 
 async function closeBlog() {
+  sentVersion = null
   if (!blog) return
   await swarm.leave(blog.discoveryKey).catch(() => {})
   for (const hex of dialled) swarm.leavePeer(b4a.from(hex, 'hex'))
@@ -207,7 +216,6 @@ async function closeBlog() {
 async function needWriter() {
   if (!member) throw new Error('create your member key first')
   if (!blog) throw new Error('join a blog first')
-  // With no peers the block waits in the writer core and goes out when one connects.
   if (!writer) await join(b4a.toString(blog.key, 'hex'), { reopen: true })
   return writer
 }
@@ -215,9 +223,9 @@ async function needWriter() {
 // The app proves natively (witnesscalc + rapidsnark) from `inputs`, or in
 // the WebView from the member and group if the native prover fails. A native
 // result comes back raw and is packed here, so both give the same proof.
-function proveInApp({ commitments, message, scope }) {
+function proveInApp({ merkleProof, message, scope }) {
   const id = ++nextProof
-  const { inputs, root } = semaphoreInputs({ member, commitments, message, scope })
+  const { inputs, root } = semaphoreInputs({ member, merkleProof, message, scope })
   return new Promise((resolve, reject) => {
     proofs.set(id, {
       resolve: (result) => resolve(result.raw ? semaphoreProof({ ...result.raw, root, message, scope }) : result),
@@ -226,7 +234,7 @@ function proveInApp({ commitments, message, scope }) {
     send({
       event: 'prove',
       id,
-      request: { inputs, member: member.export(), commitments, message: String(message), scope: String(scope) }
+      request: { inputs, member: member.export(), merkleProof: wireProof(merkleProof), message: String(message), scope: String(scope) }
     })
   })
 }
@@ -245,19 +253,19 @@ function sendState() {
   return pending
 }
 
+// The app holds what it was sent and merges changes in, so after the first
+// read only the posts and politicians whose view keys changed are read and
+// sent (lib/snapshot.js). `sentVersion` is the view version the app has.
+let sentVersion = null
+
 async function readState() {
   if (!blog) return
-  const feed = (await blog.feed({ limit: 100 })).filter(Boolean)
-  const posts = []
-  for (const post of feed) posts.push({ ...post, voteList: await blog.votes(post.id) })
+  const changes = sentVersion === null ? await fullState(blog) : await changesSince(blog, sentVersion)
+  sentVersion = changes.version
 
-  const slugs = [...new Set(feed.map((p) => p.body.politician.slug))]
-  const politicians = []
-  for (const slug of slugs) politicians.push(await blog.politician(slug))
-
-  const members = await blog.members()
+  const members = await blog.memberCount()
   const pseudonym = member ? pseudonymOf(member, blog.groupId) : null
-  const listed = !!member && members.includes(member.commitment.toString())
+  const listed = !!member && (await blog.isMember(member.commitment.toString()))
   if (listed && !read('seen-member')) fs.writeFileSync(`${root}/seen-member`, '1')
   const membership = !member ? 'none' : listed ? 'member' : read('seen-member') ? 'removed' : 'pending'
 
@@ -269,7 +277,7 @@ async function readState() {
     state: {
       key: b4a.toString(blog.key, 'hex'),
       name: await blog.name(),
-      members: members.length,
+      members,
       day,
       peers: swarm.connections.size,
       synced: new Date().toISOString(),
@@ -277,8 +285,7 @@ async function readState() {
       pseudonym,
       reputation: pseudonym ? await blog.reputation(pseudonym) : null,
       burnerSlotsLeft: BURNER_DAILY_LIMIT - burnersUsed.count,
-      feed: posts,
-      politicians
+      changes
     }
   })
 }
@@ -302,6 +309,10 @@ function remove(file) {
   } catch {}
 }
 
+function wireProof({ root, leaf, index, siblings }) {
+  return { root: String(root), leaf: String(leaf), index, siblings: siblings.map(String) }
+}
+
 function extensionOf(bytes) {
   const head = b4a.toString(bytes.subarray(0, 8), 'latin1')
   if (head.startsWith('%PDF')) return '.pdf'
@@ -310,8 +321,18 @@ function extensionOf(bytes) {
   return '.txt'
 }
 
-function minute() {
-  return new Date().toISOString().slice(0, 16) + 'Z'
+// A throwaway Corestore per post, with its own primary key, deleted as soon
+// as the seeder has answered.
+async function outbox() {
+  const dir = `${root}/outbox-${b4a.toString(crypto.randomBytes(8), 'hex')}`
+  const box = new Corestore(dir)
+  return {
+    store: box,
+    async close() {
+      await box.close().catch(() => {})
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  }
 }
 
 function send(msg) {

@@ -9,6 +9,10 @@ import { close } from '@testigo/authorship'
 import { CitizenBlog } from '../lib/blog.js'
 import { fetchEvidence, openDrive } from '../lib/evidence.js'
 import { setup, report, eventually } from './helpers.js'
+import { createMember } from '@testigo/authorship'
+import { Citizen } from '../lib/citizen.js'
+import { Submissions, submitOver } from '../lib/submit.js'
+import { dialSeeder } from '../lib/dial.js'
 
 test('a cited document travels in the author\'s Hyperdrive and is fetched on demand', async (t) => {
   const { editor, citizens, stores, sync } = await setup(t, 2)
@@ -90,6 +94,57 @@ test('readers dial the editors\' seeders directly over HyperDHT', async (t) => {
     await reader.close()
     await editor.close()
     await rdStore.close()
+    await edStore.close()
+  })
+})
+
+test('a member hands a post to a seeder over a one-off HyperDHT dial', async (t) => {
+  const testnet = await createTestnet(3, { teardown: t.teardown })
+
+  const edStore = new Corestore(await t.tmp())
+  await edStore.ready()
+  const editor = new CitizenBlog(edStore)
+  await editor.ready()
+  const submissions = new Submissions(editor, edStore)
+  await submissions.ready()
+  const edSwarm = new Hyperswarm({ bootstrap: testnet.bootstrap, keyPair: await edStore.createKeyPair('citizen-blog/swarm') })
+  const seen = []
+  edSwarm.on('connection', (c, info) => {
+    seen.push(b4a.toString(info.publicKey, 'hex'))
+    submissions.attach(editor.replicate(c))
+  })
+  const member = createMember()
+  await editor.addMember(member.commitment)
+  await editor.setDay('2026-11-03')
+  await editor.addSeeder(edSwarm.keyPair.publicKey)
+  await edSwarm.listen()
+
+  const store = new Corestore(await t.tmp())
+  const citizen = await Citizen.open(store, editor.key, member, {
+    submit: submitOver(dialSeeder(() => citizen.blog, { bootstrap: testnet.bootstrap }))
+  })
+  const swarm = new Hyperswarm({ bootstrap: testnet.bootstrap })
+  swarm.on('connection', (c) => citizen.replicate(c))
+  swarm.joinPeer(edSwarm.keyPair.publicKey)
+  await eventually(() => citizen.blog.isMember(member.commitment.toString()))
+
+  const a = await citizen.reportAnonymously(report({ title: 'First' }), { slot: 0 })
+  const b = await citizen.reportAnonymously(report({ title: 'Second' }), { slot: 1 })
+  t.ok(await eventually(() => editor.post(a.id)), 'listed by the seeder')
+  t.ok(await eventually(() => editor.post(b.id)))
+
+  const reader = b4a.toString(swarm.keyPair.publicKey, 'hex')
+  const dials = seen.filter((k) => k !== reader)
+  t.is(dials.length, 2, 'one dial per post')
+  t.not(dials[0], dials[1], 'each under a fresh key, unlike the reader connection')
+
+  t.teardown(async () => {
+    await swarm.destroy()
+    await edSwarm.destroy()
+    await citizen.close()
+    await submissions.close()
+    await editor.close()
+    await store.close()
     await edStore.close()
   })
 })

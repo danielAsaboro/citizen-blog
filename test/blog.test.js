@@ -1,6 +1,6 @@
 import test from 'brittle'
 import Corestore from 'corestore'
-import { close } from '@testigo/authorship'
+import { close, createGroup } from '@testigo/authorship'
 import { nodeProver } from '../lib/citizen.js'
 import { contentMessage, pseudonymScope } from '../lib/verify.js'
 import { artifactPaths } from '@testigo/authorship'
@@ -56,25 +56,37 @@ test('a pseudonymous report earns reputation when others confirm it', async (t) 
 })
 
 test('a burner report is unlinkable and limited per slot', async (t) => {
-  const { editor, citizens, sync } = await setup(t, 2)
+  const { editor, citizens, sync } = await setup(t, 2, { submit: true })
   const [alice] = citizens
 
   const pseudoId = await alice.report(report({ title: 'Signed under my pseudonym' }))
   const first = await alice.reportAnonymously(report({ title: 'Anonymous one' }), { slot: 0 })
-  const again = await alice.reportAnonymously(report({ title: 'Same slot again' }), { slot: 0 })
+  await t.exception(() => alice.reportAnonymously(report({ title: 'Same slot again' }), { slot: 0 }), /already sent|not allowed/, 'the seeder turns a second post in the same slot away')
   await sync()
 
   const signed = await eventually(() => editor.post(pseudoId))
-
-  // Both burners spent slot 0. Whichever Autobase orders first wins, the same on every peer.
-  const anon = await eventually(async () => (await editor.post(first.id)) || (await editor.post(again.id)))
+  const anon = await eventually(() => editor.post(first.id))
   t.is(anon.mode, 'burner')
   t.is(anon.author, null, 'no author, so nothing links it to the pseudonym')
   t.not(anon.id, signed.id)
+  t.is((await editor.feed()).length, 2)
+})
 
+test('a seeder that relays a spent slot anyway is overruled by every peer', async (t) => {
+  const { editor, citizens, sync } = await setup(t, 2, { submit: true })
+  const [alice, bob] = citizens
+
+  // Capture what Alice sends, and let a careless seeder append both
+  const sent = []
+  alice.submit = async ({ op }) => (sent.push(op), { ok: true })
+  const first = await alice.reportAnonymously(report({ title: 'One' }), { slot: 0 })
+  const again = await alice.reportAnonymously(report({ title: 'Two' }), { slot: 0 })
+  for (const op of sent) await editor.relay(op)
   await sync()
-  const accepted = [await editor.post(first.id), await editor.post(again.id)].filter(Boolean)
-  t.is(accepted.length, 1, 'a second post in the same slot is dropped')
+
+  await eventually(() => bob.blog.post(first.id))
+  t.ok(await bob.blog.post(first.id))
+  t.absent(await bob.blog.post(again.id), 'the second is dropped by apply, on every peer')
 })
 
 test('a proof lifted onto other content is rejected', async (t) => {
@@ -121,11 +133,11 @@ test('a removed member can no longer post', async (t) => {
   t.is((await editor.members()).length, 2)
 
   // Whoever seized Carol's phone still has her identity and an old member list.
-  const stale = members.map((m) => m.commitment.toString())
+  const stale = createGroup(members.map((m) => m.commitment))
   const body = report({ title: 'Planted story' })
   const proof = await nodeProver(artifactPaths())({
     member: members[2],
-    commitments: stale,
+    merkleProof: stale.generateMerkleProof(2),
     message: contentMessage(carol.blog.base.local.key, contentHash(body)),
     scope: pseudonymScope(editor.groupId)
   })

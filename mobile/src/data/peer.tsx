@@ -23,6 +23,7 @@ export type PeerPost = {
   score: number
   status: 'open' | 'confirmed' | 'disputed'
   votes: number
+  at?: string | null
   body: {
     politician: { slug: string; name: string; office?: string }
     title: string
@@ -31,6 +32,12 @@ export type PeerPost = {
     claims: { kind: string; amount: number; currency: string; date: string; source: { url?: string; sha256?: string; drive?: string; path?: string; label?: string } }[]
   }
   voteList: { pseudonym: string; stance: 'confirm' | 'dispute'; weight: number; note: string; at: string | null }[]
+}
+
+// One update from the worklet: the header in full, posts and politicians as
+// a full set or as just the ones that changed.
+type PeerMessage = Omit<PeerState, 'feed' | 'politicians'> & {
+  changes: { full: boolean; version: number; posts: PeerPost[]; politicians: PeerState['politicians'] }
 }
 
 export type PeerState = {
@@ -48,15 +55,17 @@ export type PeerState = {
   politicians: { slug: string; name: string; posts: number; reported: Record<string, Record<string, number>>; confirmed: Record<string, Record<string, number>> }[]
 }
 
-export type Peer = {
+export type Peer<R = PeerPost> = {
   ready: boolean
   state: PeerState | null
+  // The feed, newest first, each post converted once when it changes.
+  reports: R[]
   error: string | null
   call<T = any>(cmd: string, args?: object): Promise<T>
   prover: React.ReactNode
 }
 
-export function usePeer(): Peer {
+export function usePeer<R>(convert: (post: PeerPost) => R): Peer<R> {
   const worklet = useRef<Worklet | null>(null)
   const calls = useRef(new Map<number, (msg: any) => void>())
   const nextId = useRef(0)
@@ -66,6 +75,38 @@ export function usePeer(): Peer {
   const [ready, setReady] = useState(false)
   const [state, setState] = useState<PeerState | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Posts by their feed sequence number, which the view keeps dense from 0:
+  // a flat array, so merging a changed post is an index write, not a lookup.
+  const posts = useRef<PeerPost[]>([])
+  const converted = useRef<R[]>([])
+  const [reports, setReports] = useState<R[]>([])
+  const politicians = useRef<PeerState['politicians']>([])
+
+  function merge({ changes, ...head }: PeerMessage): PeerState {
+    if (changes.full) {
+      posts.current = []
+      converted.current = []
+      politicians.current = []
+    }
+    for (const p of changes.posts) {
+      posts.current[p.seq] = p
+      converted.current[p.seq] = convert(p)
+    }
+    for (const p of changes.politicians) {
+      const i = politicians.current.findIndex((q) => q.slug === p.slug)
+      if (i === -1) politicians.current.push(p)
+      else politicians.current[i] = p
+    }
+    const feed: PeerPost[] = []
+    const out: R[] = []
+    for (let i = posts.current.length - 1; i >= 0; i--) {
+      if (!posts.current[i]) continue
+      feed.push(posts.current[i])
+      out.push(converted.current[i])
+    }
+    setReports(out)
+    return { ...head, feed, politicians: politicians.current.slice() }
+  }
 
   function write(msg: object) {
     worklet.current?.IPC.write(b4a.from(JSON.stringify(msg) + '\n'))
@@ -160,7 +201,7 @@ export function usePeer(): Peer {
         const msg = JSON.parse(buffered.slice(0, nl))
         buffered = buffered.slice(nl + 1)
         if (msg.event === 'ready') setReady(true)
-        else if (msg.event === 'state') setState(msg.state)
+        else if (msg.event === 'state') setState(msg.state && merge(msg.state))
         else if (msg.event === 'error') setError(msg.error)
         else if (msg.event === 'prove') prove(msg.id, msg.request)
         else calls.current.get(msg.id)?.(msg)
@@ -185,5 +226,5 @@ export function usePeer(): Peer {
     </View>
   )
 
-  return { ready, state, error, call, prover }
+  return { ready, state, reports, error, call, prover }
 }

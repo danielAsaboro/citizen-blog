@@ -47,7 +47,9 @@ test('native prover inputs give the proof Semaphore gives', async (t) => {
   const commitments = [createMember(), member, createMember()].map((m) => m.commitment.toString())
   const message = 42n
   const scope = pseudonymScope('ef'.repeat(32))
-  const { inputs, root } = semaphoreInputs({ member, commitments, message, scope })
+  const group = createGroup(commitments)
+  const merkleProof = group.generateMerkleProof(group.indexOf(member.commitment))
+  const { inputs, root } = semaphoreInputs({ member, merkleProof, message, scope })
   const { proof, publicSignals } = await groth16.fullProve(JSON.parse(inputs), artifactPaths().wasm, artifactPaths().zkey)
   const packed = semaphoreProof({ proof, publicSignals, root, message, scope })
   t.ok(await verifyProof(packed), 'accepted by the peer verifier')

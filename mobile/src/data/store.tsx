@@ -78,7 +78,7 @@ const CONNECTING_MS = 20000
 const PROOF_MS = 7000
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const peer = usePeer()
+  const peer = usePeer(toReport)
   const [started, setStarted] = useState(false)
   const [onboarded, setOnboarded] = useState(false)
   const [commitment, setCommitment] = useState<string | null>(null)
@@ -112,7 +112,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const live = peer.state
   const blog = live ? { key: live.key, name: live.name || 'Untitled blog', members: live.members, day: live.day } : null
   const politicians = useMemo(() => (live ? toPoliticians(live) : []), [live])
-  const reports = useMemo(() => (live ? live.feed.map(toReport) : []), [live])
+  const reports = live ? peer.reports : []
 
   const livePeers = live?.peers ?? 0
   const liveNetwork: Network = livePeers > 0 ? 'online' : now - joinedAt < CONNECTING_MS ? 'connecting' : 'offline'
@@ -299,7 +299,8 @@ function toReport(p: PeerPost): Report {
     votes: p.voteList
       .map((v) => ({ pseudonym: v.pseudonym, stance: v.stance, weight: v.weight, note: v.note, at: v.at ? v.at.replace(/Z$/, ':00Z') : '' }))
       .sort((a, b) => b.at.localeCompare(a.at)),
-    postedAt: p.body.postedAt ? p.body.postedAt.replace(/Z$/, ':00Z') : ''
+    // Posts handed to a seeder carry its hour stamp (`at`), not the author's clock
+    postedAt: (p.body.postedAt || p.at || '').replace(/Z$/, ':00Z')
   }
 }
 

@@ -3,9 +3,14 @@
 // Hyperswarm topic, does one thing and exits, except `serve`, which stays up
 // and seeds.
 //
-// WARNING: Hyperswarm connects directly, so peers see your IP address. That is
-// fine for editors and readers. Citizens who need to stay hidden must wait
-// for the Tor transport Testigo is building (testigo/src/tor.js).
+// Members never write to the network themselves: report and vote hand a
+// finished, proven op to one of the blog's seeders (lib/submit.js), which
+// appends it a few minutes later.
+//
+// WARNING: reading still joins Hyperswarm, and the hand-over dials the seeder
+// over HyperDHT, so the seeder and the DHT see your IP address. Citizens who
+// need to stay hidden must wait for the Tor transport (testigo/src/tor.js),
+// which replaces lib/dial.js.
 
 import { parseArgs } from 'node:util'
 import { readFile, writeFile, mkdir } from 'node:fs/promises'
@@ -18,6 +23,8 @@ import { createMember, close as closeProver } from '@testigo/authorship'
 import { CitizenBlog } from '../lib/blog.js'
 import { Citizen } from '../lib/citizen.js'
 import { fetchEvidence, mirrorEvidence } from '../lib/evidence.js'
+import { Submissions, submitOver } from '../lib/submit.js'
+import { dialSeeder } from '../lib/dial.js'
 
 const USAGE = `citizen-blog <command> [options]
 
@@ -44,13 +51,15 @@ Anyone
   reputation <blog> <pseudonym>
 
 Options
-  --dir <path>   where to keep data (default .citizen-blog)`
+  --dir <path>   where to keep data (default .citizen-blog)
+  --dev          editor: list handed-over posts at once, not in held batches`
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
   options: {
     dir: { type: 'string', default: '.citizen-blog' },
     burner: { type: 'boolean', default: false },
+    dev: { type: 'boolean', default: false },
     slot: { type: 'string', default: '0' },
     note: { type: 'string' },
     out: { type: 'string' },
@@ -76,11 +85,13 @@ await store.ready()
 const SEEDS = ['editor', 'create', 'add-member', 'remove-member', 'day', 'serve']
 const swarm = new Hyperswarm(SEEDS.includes(command) ? { keyPair: await store.createKeyPair('citizen-blog/swarm') } : {})
 let peer = null
+let submissions = null
 
 try {
   await run()
 } finally {
   await swarm.destroy()
+  if (submissions) await submissions.close()
   if (peer) await peer.close()
   await store.close()
   await closeProver()
@@ -115,24 +126,25 @@ async function run() {
     case 'report':
     case 'vote': {
       const member = await loadMember()
-      const citizen = (peer = await Citizen.open(store, blogKey(), member))
+      const citizen = (peer = await Citizen.open(store, blogKey(), member, { submit: submitOver(dialSeeder(() => citizen.blog)) }))
       await joinSwarm(citizen, citizen.blog.discoveryKey)
       await waitForMembership(citizen, member)
 
       if (command === 'vote') {
         await citizen.vote(need(args[1], 'post id'), need(args[2], 'confirm or dispute'), values.note, { at: minute() })
-        console.log('Vote sent.')
-        return linger(citizen.blog)
+        console.log('Vote handed to a seeder. It is counted within a few minutes.')
+        return
       }
 
       const body = await readReport(need(args[1], 'report.json'))
       if (values.burner) {
-        const { id, burner } = await citizen.reportAnonymously(body, { slot: Number(values.slot) })
+        const { id } = await citizen.reportAnonymously(body, { slot: Number(values.slot) })
         console.log('Burner post:', id)
-        return linger(burner)
+      } else {
+        console.log('Post:', await citizen.report(body))
       }
-      console.log('Post:', await citizen.report(body))
-      return linger(citizen.blog)
+      console.log('Handed to a seeder. It is listed within a few minutes.')
+      return
     }
 
     case 'serve':
@@ -164,6 +176,11 @@ async function run() {
 async function openEditor() {
   const blog = (peer = new CitizenBlog(store.namespace('editor')))
   await blog.ready()
+  // Posts are appended in batches every five minutes after a random hold of
+  // up to ten, so the moment a post appears says little about when its
+  // author was online.
+  submissions = new Submissions(blog, store, values.dev ? {} : { tick: 5 * 60_000, jitter: 10 * 60_000 })
+  await submissions.ready()
   await joinSwarm(blog, blog.discoveryKey)
   const me = b4a.toString(swarm.keyPair.publicKey, 'hex')
   if (!(await blog.seeders()).some((k) => b4a.toString(k, 'hex') === me)) await blog.addSeeder(swarm.keyPair.publicKey)
@@ -171,7 +188,10 @@ async function openEditor() {
 }
 
 async function joinSwarm(replicator, discoveryKey) {
-  swarm.on('connection', (conn) => replicator.replicate(conn))
+  swarm.on('connection', (conn) => {
+    const stream = replicator.replicate(conn)
+    if (submissions) submissions.attach(stream)
+  })
   const discovery = swarm.join(discoveryKey)
   await discovery.flushed()
   // Give the first peers a moment to connect.
@@ -187,8 +207,8 @@ async function joinSwarm(replicator, discoveryKey) {
 // Claims may name a local file as `source.file`; it goes into the author's
 // Hyperdrive and the claim cites it by hash (lib/evidence.js).
 async function readReport(file) {
+  // No postedAt from this machine's clock: the seeder stamps the hour.
   const body = JSON.parse(await readFile(file, 'utf-8'))
-  if (!body.postedAt) body.postedAt = minute()
   for (const claim of body.claims || []) {
     if (claim.source && typeof claim.source.file === 'string') claim.source.file = await readFile(claim.source.file)
   }
@@ -223,7 +243,7 @@ async function waitForMembership(citizen, member, timeout = 20000) {
   const until = Date.now() + timeout
   while (Date.now() < until) {
     await citizen.blog.update()
-    if ((await citizen.blog.members()).includes(commitment)) return
+    if (await citizen.blog.isMember(commitment)) return
     await new Promise((resolve) => setTimeout(resolve, 500))
   }
 }

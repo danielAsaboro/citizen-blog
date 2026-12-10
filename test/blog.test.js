@@ -17,6 +17,7 @@ test('a pseudonymous report earns reputation when others confirm it', async (t) 
 
   const post = await eventually(() => editor.post(id))
   t.ok(post, 'every peer accepted the report')
+  t.ok(bob.blog.base.view.extension, 'the view has the Hyperbee extension, so a cold read asks a peer which blocks to fetch')
   t.is(post.mode, 'pseudonym')
   t.is(post.status, 'open')
   t.is(post.author.length, 32, 'author is a pseudonym, not a key or commitment')

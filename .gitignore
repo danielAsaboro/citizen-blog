@@ -8,3 +8,9 @@ node_modules/
 .demo/editor.in
 mobile/assets/semaphore/*.wasm
 mobile/assets/semaphore/*.zkey
+/data/
+corestore/
+storage/
+.stores/
+.env
+*.env

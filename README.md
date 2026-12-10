@@ -4,6 +4,31 @@ Citizens report how politicians handle public money. Reports are anonymous or ps
 
 Research prototype. Unaudited. Not safe yet for anyone a state or a cartel is looking for (see [Limits](#limits)).
 
+## What this demonstrates
+
+**The problem.** In Nigeria the evidence of how public money is spent sits in budget PDFs and contract notices, and the people who line them up against what was built can lose their jobs or worse. Citizen Blog lets vetted citizens post claims with their source documents, anonymously or under a pseudonym that earns reputation when others confirm it. Every reader holds a copy, so a post outlives its author going quiet. The names, politicians and figures in `.demo/` and the tests are made up.
+
+**How it uses the stack.**
+
+- **Autobase** with optimistic writes: citizens are never added as writers, and `apply()` acks a block only after checking its Semaphore proof.
+- **Hyperbee** is the view: posts, votes, reputation, politician totals and the member tree. The extension is on for cold reads.
+- **Hyperdrive** holds each author's evidence; a claim cites a file by hash, and seeders mirror every cited file.
+- **Corestore** namespaces keep the pseudonym, each burner and each burner's drive apart so nothing links them.
+- **Hyperswarm and HyperDHT** find peers on the blog's topic, and readers dial the editors' seeders directly with `joinPeer`.
+
+**Runs on** macOS and Linux as a CLI (Node), and on iPad as an Expo app that proves natively and checks every proof in a Bare worklet.
+
+**Tests.** 28 tests, 136 asserts, all passing. The anonymous authorship code comes from Testigo (`../testigo/packages/authorship`), so clone [testigo](https://github.com/danielAsaboro/testigo) next to this folder first.
+
+```bash
+npm install
+npm test
+```
+
+**Lessons applied** from my Holepunch video scripts:
+
+- [`f5b30ec`](https://github.com/danielAsaboro/citizen-blog/commit/f5b30ec1bebed21aa6d0d48fb045dce3dc6c965f) Open the view with the Hyperbee extension on (Hyperbee script, 44:45)
+
 ## How it works
 
 ```

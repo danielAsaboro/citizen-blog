@@ -2,14 +2,15 @@
 import { router } from 'expo-router'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import { MemberCode } from '../../src/member-code'
-import { useStore } from '../../src/data/store'
+import { createIdentity, selectIdentity, useAppDispatch, useAppSelector } from '../../src/store'
 import { Step } from '../../src/onboarding'
 import { radius, space, type, useColors } from '../../src/theme'
 import { Button, Icon } from '../../src/ui'
 
 export default function Identity() {
   const c = useColors()
-  const { identity, createIdentity } = useStore()
+  const identity = useAppSelector(selectIdentity)
+  const dispatch = useAppDispatch()
 
   if (identity === 'ready') {
     return (
@@ -33,7 +34,7 @@ export default function Identity() {
       step={2}
       title='Create your member key'
       body='Your key is what an editor adds to the blog. It proves you were vetted, and it is made on this device, so nobody else ever holds it.'
-      actions={<Button label={identity === 'creating' ? 'Creating your key' : 'Create key'} busy={identity === 'creating'} onPress={createIdentity} />}
+      actions={<Button label={identity === 'creating' ? 'Creating your key' : 'Create key'} busy={identity === 'creating'} onPress={() => dispatch(createIdentity())} />}
     >
       {/* The card the key will fill, so the next state lands in the same place. */}
       <View style={[id.slot, { borderColor: c.line, backgroundColor: c.card }]}>

@@ -4,8 +4,8 @@ import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useStore, type Draft } from '../src/data/store'
-import type { ClaimKind } from '../src/data/types'
+import { publishPost, resetProving, selectBurnerSlotsLeft, selectPoliticians, selectProving, useAppDispatch, useAppSelector } from '../src/store'
+import type { ClaimKind, Draft } from '../src/data/types'
 import { kindLabel, nairaShort } from '../src/format'
 import { ProvingCard } from '../src/proving'
 import { radius, space, type, useColors } from '../src/theme'
@@ -27,7 +27,10 @@ const empty: Draft = {
 
 export default function Compose() {
   const c = useColors()
-  const store = useStore()
+  const dispatch = useAppDispatch()
+  const politicians = useAppSelector(selectPoliticians)
+  const proving = useAppSelector(selectProving)
+  const burnerSlotsLeft = useAppSelector(selectBurnerSlotsLeft)
   const insets = useSafeAreaInsets()
   const [d, setD] = useState<Draft>(empty)
   const [touched, setTouched] = useState(false)
@@ -41,13 +44,13 @@ export default function Compose() {
     source: !/^https:\/\/\S{3,}$/.test(d.source.trim()) ? 'Add a link to the document (https://…)' : null
   }
   const valid = !Object.values(errors).some(Boolean)
-  const noBurners = d.mode === 'burner' && store.burnerSlotsLeft === 0
+  const noBurners = d.mode === 'burner' && burnerSlotsLeft === 0
 
-  if (store.proving.phase !== 'idle') {
+  if (proving.phase !== 'idle') {
     return (
       <View style={[cs.sheet, { backgroundColor: c.bg, paddingBottom: insets.bottom + space.xl }]}>
         <ProvingCard
-          proving={store.proving}
+          proving={proving}
           doneTitle='Your report is on the record'
           doneBody={
             d.mode === 'burner'
@@ -55,10 +58,10 @@ export default function Compose() {
               : 'Members can now confirm or dispute it. Confirmations raise your pseudonym’s reputation.'
           }
           onDone={() => {
-            store.resetProving()
+            dispatch(resetProving())
             router.back()
           }}
-          onRetry={() => store.post(d)}
+          onRetry={() => dispatch(publishPost(d))}
         />
       </View>
     )
@@ -80,7 +83,7 @@ export default function Compose() {
       <View style={{ gap: space.sm }}>
         <SectionTitle>Who</SectionTitle>
         <View style={cs.people}>
-          {store.politicians.map((p) => {
+          {politicians.map((p) => {
             const on = d.politician?.slug === p.slug
             return (
               <Pressable
@@ -164,7 +167,7 @@ export default function Compose() {
               ? 'Builds your reputation. Your reports can be linked to each other, but never to you.'
               : noBurners
                 ? 'You’ve used today’s 3 anonymous posts. They reset tomorrow.'
-                : `Can’t be linked to you or your other posts, and earns no reputation. ${store.burnerSlotsLeft} of 3 left today.`}
+                : `Can’t be linked to you or your other posts, and earns no reputation. ${burnerSlotsLeft} of 3 left today.`}
           </Text>
         </View>
       </View>
@@ -173,7 +176,7 @@ export default function Compose() {
         disabled={noBurners}
         onPress={() => {
           setTouched(true)
-          if (valid) store.post(d)
+          if (valid) dispatch(publishPost(d))
         }}
       />
     </ScrollView>

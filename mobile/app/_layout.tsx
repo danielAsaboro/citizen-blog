@@ -2,7 +2,8 @@ import { Stack } from 'expo-router'
 import { useFonts, Newsreader_400Regular, Newsreader_500Medium } from '@expo-google-fonts/newsreader'
 import { ThemeProvider, DarkTheme, DefaultTheme } from '@react-navigation/native'
 import { useColorScheme } from 'react-native'
-import { StoreProvider, useStore } from '../src/data/store'
+import { selectOnboarded, selectStarted, useAppSelector } from '../src/store'
+import { StoreProvider } from '../src/store/provider'
 import { useColors } from '../src/theme'
 
 export default function Root() {
@@ -18,7 +19,8 @@ export default function Root() {
 function Navigation() {
   const dark = useColorScheme() === 'dark'
   const c = useColors()
-  const { onboarded, started } = useStore()
+  const onboarded = useAppSelector(selectOnboarded)
+  const started = useAppSelector(selectStarted)
   // Wait for the peer to say whether a blog is already joined, so a returning
   // reader doesn't see onboarding flash past.
   if (!started) return null

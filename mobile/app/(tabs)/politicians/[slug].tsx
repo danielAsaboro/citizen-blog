@@ -1,7 +1,7 @@
 // A politician's ledger: what citizens reported, what the community confirmed.
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Stack, useLocalSearchParams } from 'expo-router'
-import { useStore } from '../../../src/data/store'
+import { selectPoliticians, selectReportsAbout, useAppSelector } from '../../../src/store'
 import type { ClaimKind } from '../../../src/data/types'
 import { kindLabel, naira, nairaShort } from '../../../src/format'
 import { LedgerBar } from '../../../src/receipt'
@@ -12,9 +12,8 @@ import { Avatar, Divider, Message, SectionTitle } from '../../../src/ui'
 export default function PoliticianScreen() {
   const c = useColors()
   const { slug } = useLocalSearchParams<{ slug: string }>()
-  const store = useStore()
-  const p = store.politicians.find((x) => x.slug === slug)
-  const reports = store.reports.filter((r) => r.politician === slug)
+  const p = useAppSelector(selectPoliticians).find((x) => x.slug === slug)
+  const reports = useAppSelector((s) => selectReportsAbout(s, slug))
 
   if (!p) return <Message icon='building.columns' title='Not found' body='No reports name this person on this device yet.' />
 

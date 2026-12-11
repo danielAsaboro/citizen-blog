@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-nat
 import { Link, Stack } from 'expo-router'
 import * as Clipboard from 'expo-clipboard'
 import { useState } from 'react'
-import { useStore } from '../../../src/data/store'
+import { leaveBlog, selectBlog, selectBurnerSlotsLeft, selectMembership, selectPseudonym, selectReputation, useAppDispatch, useAppSelector } from '../../../src/store'
 import { shortKey } from '../../../src/format'
 import { MemberCode } from '../../../src/member-code'
 import { radius, space, type, useColors } from '../../../src/theme'
@@ -12,12 +12,15 @@ import { voteWeight } from '../../../src/weight'
 
 export default function You() {
   const c = useColors()
-  const store = useStore()
+  const dispatch = useAppDispatch()
+  const membership = useAppSelector(selectMembership)
+  const pseudonym = useAppSelector(selectPseudonym)
+  const burnerSlotsLeft = useAppSelector(selectBurnerSlotsLeft)
   const [seeding, setSeeding] = useState(true)
   const [showKey, setShowKey] = useState(false)
-  const rep = store.reputation
-  const member = store.membership === 'member'
-  const blog = store.blog
+  const rep = useAppSelector(selectReputation)
+  const member = membership === 'member'
+  const blog = useAppSelector(selectBlog)
 
   return (
     <>
@@ -27,10 +30,10 @@ export default function You() {
         <View style={[y.press, { backgroundColor: c.paper, borderColor: c.line }]}>
           <View style={y.pressTop}>
             <Mark size={28} />
-            <Text style={[type.figure, { color: c.muted }]}>{member ? 'Vetted member' : store.membership === 'removed' ? 'Removed' : 'Waiting to be vetted'}</Text>
+            <Text style={[type.figure, { color: c.muted }]}>{member ? 'Vetted member' : membership === 'removed' ? 'Removed' : 'Waiting to be vetted'}</Text>
           </View>
           <Text style={[type.caption, { color: c.secondary, marginTop: space.lg }]}>Your pseudonym</Text>
-          <Text style={[y.pseudonym, { color: c.text }]}>{store.pseudonym ? shortKey(store.pseudonym) : '—'}</Text>
+          <Text style={[y.pseudonym, { color: c.text }]}>{pseudonym ? shortKey(pseudonym) : '—'}</Text>
           <View style={[y.stats, { borderColor: c.line }]}>
             <Stat label='Reputation' value={`${rep.score > 0 ? '+' : ''}${rep.score}`} />
             <Stat label='Reports' value={String(rep.posts)} />
@@ -75,7 +78,7 @@ export default function You() {
             <View style={y.row}>
               <Icon name='flame' />
               <Text style={[type.body, { color: c.text, flex: 1 }]}>Anonymous posts left today</Text>
-              <Text style={[type.callout, { color: c.muted }]}>{store.burnerSlotsLeft} of 3</Text>
+              <Text style={[type.callout, { color: c.muted }]}>{burnerSlotsLeft} of 3</Text>
             </View>
           </View>
         </View>
@@ -93,7 +96,7 @@ export default function You() {
           </View>
         </View>
 
-        <Button kind='destructive' label='Leave this blog' onPress={store.leave} />
+        <Button kind='destructive' label='Leave this blog' onPress={() => dispatch(leaveBlog())} />
       </ScrollView>
     </>
   )

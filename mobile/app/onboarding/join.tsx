@@ -3,39 +3,42 @@ import { useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { useLocalSearchParams } from 'expo-router'
-import { useStore } from '../../src/data/store'
+import { finishOnboarding, joinBlog, joinErrorDismissed, selectBlog, selectJoinError, selectMembership, selectPeers, useAppDispatch, useAppSelector } from '../../src/store'
 import { Step } from '../../src/onboarding'
 import { radius, space, type, useColors } from '../../src/theme'
 import { Button, Field, Icon, Mark } from '../../src/ui'
 
 export default function Join() {
   const c = useColors()
-  const store = useStore()
+  const dispatch = useAppDispatch()
+  const blog = useAppSelector(selectBlog)
+  const joinError = useAppSelector(selectJoinError)
+  const peers = useAppSelector(selectPeers)
+  const membership = useAppSelector(selectMembership)
   const params = useLocalSearchParams<{ key?: string }>()
   const [key, setKey] = useState(params.key ?? '')
   const [tried, setTried] = useState(false)
-  const blog = store.blog
   // Opening a key works offline, so "joined" waits until the blog has arrived from a peer.
-  const joined = tried && !store.joinError && !!blog && (store.peers > 0 || blog.members > 0)
-  const connecting = tried && !store.joinError && !joined
+  const joined = tried && !joinError && !!blog && (peers > 0 || blog.members > 0)
+  const connecting = tried && !joinError && !joined
 
   if (joined) {
     return (
       <Step
         step={3}
         title='You’re in'
-        actions={<Button label='Start reading' onPress={store.finishOnboarding} />}
+        actions={<Button label='Start reading' onPress={() => dispatch(finishOnboarding())} />}
       >
         <View style={[j.blog, { backgroundColor: c.card, borderColor: c.line }]}>
           <Mark size={40} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[type.heading, { color: c.text }]}>{blog?.name}</Text>
             <Text style={[type.caption, { color: c.secondary }]}>
-              {blog?.members} {blog?.members === 1 ? 'member' : 'members'} · {store.peers} {store.peers === 1 ? 'peer' : 'peers'} online
+              {blog?.members} {blog?.members === 1 ? 'member' : 'members'} · {peers} {peers === 1 ? 'peer' : 'peers'} online
             </Text>
           </View>
         </View>
-        {store.membership !== 'member' && (
+        {membership !== 'member' && (
           <View style={[j.pending, { backgroundColor: c.raised }]}>
             <Icon name='clock' size={16} color={c.secondary} />
             <Text style={[type.callout, { color: c.secondary, flex: 1 }]}>
@@ -59,7 +62,7 @@ export default function Join() {
           disabled={key.trim().length === 0}
           onPress={() => {
             setTried(true)
-            store.join(key.trim().replace(/^citizenblog:\/\/join\//, ''))
+            dispatch(joinBlog(key.trim().replace(/^citizenblog:\/\/join\//, '')))
           }}
         />
       }
@@ -71,9 +74,9 @@ export default function Join() {
         value={key}
         onChangeText={(t) => {
           setKey(t)
-          if (store.joinError) store.set({ joinError: null })
+          if (joinError) dispatch(joinErrorDismissed())
         }}
-        error={tried ? store.joinError : null}
+        error={tried ? joinError : null}
         style={{ fontFamily: 'Menlo', fontSize: 15 }}
       />
       <View style={{ flexDirection: 'row', gap: space.sm }}>

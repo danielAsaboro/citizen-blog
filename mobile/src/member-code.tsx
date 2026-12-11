@@ -1,12 +1,12 @@
 // The member key as a QR code, for an editor to scan in person.
 import { StyleSheet, Text, View } from 'react-native'
 import QRCode from 'react-native-qrcode-svg'
-import { useStore } from './data/store'
+import { selectCommitment, useAppSelector } from './store'
 import { radius, space, type, useColors } from './theme'
 
 export function MemberCode({ size = 220 }: { size?: number }) {
   const c = useColors()
-  const memberCode = useStore().commitment ?? ''
+  const memberCode = useAppSelector(selectCommitment) ?? ''
   return (
     <View style={[m.code, { backgroundColor: c.paper, borderColor: c.line }]}>
       <QRCode value={memberCode} size={size} color={c.text} backgroundColor={c.paper} />

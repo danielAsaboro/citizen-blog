@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Stack, router, useLocalSearchParams } from 'expo-router'
-import { politicianOf, useStore } from '../../../src/data/store'
+import { fetchEvidence, politicianOf, resetProving, selectMembership, selectPoliticians, selectProving, selectPseudonym, selectReport, useAppDispatch, useAppSelector, castVote } from '../../../src/store'
 import type { Claim, Report, Stance, Vote } from '../../../src/data/types'
 import { ago, longDate } from '../../../src/format'
 import { ProvingCard } from '../../../src/proving'
@@ -13,9 +13,9 @@ import { Button, Divider, Field, Icon, Message, SectionTitle } from '../../../sr
 export default function ReportScreen() {
   const c = useColors()
   const { id } = useLocalSearchParams<{ id: string }>()
-  const store = useStore()
   const { width } = useWindowDimensions()
-  const report = store.reports.find((r) => r.id === id)
+  const report = useAppSelector((s) => selectReport(s, id))
+  const politicians = useAppSelector(selectPoliticians)
 
   // Play the stamp once when a vote in front of you changes the status.
   const firstStatus = useRef(report?.status)
@@ -30,7 +30,7 @@ export default function ReportScreen() {
     )
   }
 
-  const politician = politicianOf(store.politicians, report.politician)
+  const politician = politicianOf(politicians, report.politician)
   const wide = width >= 900
   const receiptWidth = wide ? 340 : Math.min(400, width - 48)
 
@@ -87,7 +87,7 @@ export default function ReportScreen() {
 // claim's SHA-256, then opened from this device's copy.
 function SourceRow({ source, date }: { source: Claim['source']; date: string }) {
   const c = useColors()
-  const store = useStore()
+  const dispatch = useAppDispatch()
   const { label, url, sha256: hash, drive } = source
   const [state, setState] = useState<'idle' | 'fetching' | 'missing' | 'failed'>('idle')
   const [size, setSize] = useState<number | null>(null)
@@ -96,7 +96,7 @@ function SourceRow({ source, date }: { source: Claim['source']; date: string }) 
     if (url && !drive) return Linking.openURL(url)
     setState('fetching')
     try {
-      const res = await store.evidence(source)
+      const res = await dispatch(fetchEvidence(source)).unwrap()
       if (!res.found) return setState('missing')
       setSize(res.size ?? null)
       setState('idle')
@@ -136,7 +136,7 @@ function formatSize(bytes: number) {
 
 function VoteRow({ vote }: { vote: Vote }) {
   const c = useColors()
-  const { pseudonym } = useStore()
+  const pseudonym = useAppSelector(selectPseudonym)
   const mine = !!pseudonym && vote.pseudonym === pseudonym
   return (
     <View style={d.vote}>
@@ -155,36 +155,41 @@ function VoteRow({ vote }: { vote: Vote }) {
 
 function VotePanel({ report }: { report: Report }) {
   const c = useColors()
-  const store = useStore()
+  const dispatch = useAppDispatch()
+  const pseudonym = useAppSelector(selectPseudonym)
+  const membership = useAppSelector(selectMembership)
+  const proving = useAppSelector(selectProving)
   const [stance, setStance] = useState<Stance | null>(null)
   const [note, setNote] = useState('')
 
-  useEffect(() => () => store.resetProving(), [])
+  useEffect(() => () => {
+    dispatch(resetProving())
+  }, [])
 
-  const mine = !!store.pseudonym && report.author === store.pseudonym
-  const voted = report.votes.some((v) => v.pseudonym === store.pseudonym)
+  const mine = !!pseudonym && report.author === pseudonym
+  const voted = report.votes.some((v) => v.pseudonym === pseudonym)
 
-  if (store.membership === 'removed') {
+  if (membership === 'removed') {
     return <Hint icon='person.crop.circle.badge.xmark' text='An editor removed your member key, so you can no longer vote.' />
   }
-  if (store.membership !== 'member') {
+  if (membership !== 'member') {
     return <Hint icon='clock' text='Once an editor adds your member key, you can confirm or dispute reports.' />
   }
   if (mine) return <Hint icon='person' text='You wrote this report, so you can’t vote on it.' />
-  if (voted && store.proving.phase === 'idle') return <Hint icon='checkmark' text='You’ve checked this report. One vote per member.' />
+  if (voted && proving.phase === 'idle') return <Hint icon='checkmark' text='You’ve checked this report. One vote per member.' />
 
-  if (store.proving.phase !== 'idle') {
+  if (proving.phase !== 'idle') {
     return (
       <ProvingCard
-        proving={store.proving}
+        proving={proving}
         doneTitle={stance === 'dispute' ? 'Dispute counted' : 'Confirmation counted'}
         doneBody='Every reader will see it the next time they sync. Your pseudonym earns reputation if others agree.'
         onDone={() => {
-          store.resetProving()
+          dispatch(resetProving())
           setStance(null)
           setNote('')
         }}
-        onRetry={() => stance && store.vote(report.id, stance, note.trim())}
+        onRetry={() => stance && dispatch(castVote({ id: report.id, stance, note }))}
       />
     )
   }
@@ -202,7 +207,7 @@ function VotePanel({ report }: { report: Report }) {
         />
         <View style={{ flexDirection: 'row', gap: space.sm }}>
           <Button kind='secondary' label='Cancel' onPress={() => setStance(null)} style={{ flex: 1 }} />
-          <Button label={stance === 'confirm' ? 'Confirm' : 'Dispute'} onPress={() => store.vote(report.id, stance, note.trim())} style={{ flex: 1 }} />
+          <Button label={stance === 'confirm' ? 'Confirm' : 'Dispute'} onPress={() => dispatch(castVote({ id: report.id, stance, note }))} style={{ flex: 1 }} />
         </View>
       </View>
     )

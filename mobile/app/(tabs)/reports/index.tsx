@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { FlatList, View, useWindowDimensions } from 'react-native'
 import { Stack, router } from 'expo-router'
-import { useStore, politicianOf } from '../../../src/data/store'
+import { politicianOf, refreshFeed, selectFeedState, selectMembership, selectPoliticians, selectReports, useAppDispatch, useAppSelector } from '../../../src/store'
 import type { Status } from '../../../src/data/types'
 import { ReportRow, ReportRowSkeleton } from '../../../src/report-row'
 import { MembershipNotice, NetworkLine } from '../../../src/status'
@@ -12,7 +12,10 @@ import { Button, Message, Segmented } from '../../../src/ui'
 type Filter = 'all' | Status
 
 export default function Reports() {
-  const store = useStore()
+  const reports = useAppSelector(selectReports)
+  const politicians = useAppSelector(selectPoliticians)
+  const feed = useAppSelector(selectFeedState)
+  const membership = useAppSelector(selectMembership)
   const { width } = useWindowDimensions()
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
@@ -20,21 +23,21 @@ export default function Reports() {
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return store.reports.filter((r) => {
+    return reports.filter((r) => {
       if (filter !== 'all' && r.status !== filter) return false
       if (!q) return true
-      const name = politicianOf(store.politicians, r.politician)?.name ?? ''
+      const name = politicianOf(politicians, r.politician)?.name ?? ''
       return (r.title + ' ' + name).toLowerCase().includes(q)
     })
-  }, [store.reports, store.politicians, filter, query])
+  }, [reports, politicians, filter, query])
 
-  const canPost = store.membership === 'member'
+  const canPost = membership === 'member'
 
   const header = (
     <View style={{ gap: space.lg, paddingBottom: space.sm }}>
       <NetworkLine />
       <MembershipNotice />
-      {store.feed === 'ready' && (
+      {feed === 'ready' && (
         <Segmented<Filter>
           value={filter}
           onChange={setFilter}
@@ -64,13 +67,13 @@ export default function Reports() {
       <FlatList
         key={columns}
         contentInsetAdjustmentBehavior='automatic'
-        data={store.feed === 'ready' ? shown : []}
+        data={feed === 'ready' ? shown : []}
         numColumns={columns}
         keyExtractor={(r) => r.id}
         contentContainerStyle={{ paddingHorizontal: space.xl, paddingBottom: space.huge, gap: space.md, maxWidth: 1100, width: '100%', alignSelf: 'center' }}
         columnWrapperStyle={columns > 1 ? { gap: space.md } : undefined}
         ListHeaderComponent={header}
-        renderItem={({ item }) => <ReportRow report={item} politicianName={politicianOf(store.politicians, item.politician)?.name ?? ''} />}
+        renderItem={({ item }) => <ReportRow report={item} politicianName={politicianOf(politicians, item.politician)?.name ?? ''} />}
         ListEmptyComponent={<FeedState filter={filter} searching={query.length > 0} canPost={canPost} />}
       />
     </>
@@ -78,9 +81,10 @@ export default function Reports() {
 }
 
 function FeedState({ filter, searching, canPost }: { filter: Filter; searching: boolean; canPost: boolean }) {
-  const store = useStore()
+  const dispatch = useAppDispatch()
+  const feed = useAppSelector(selectFeedState)
 
-  if (store.feed === 'loading') {
+  if (feed === 'loading') {
     return (
       <View style={{ gap: space.md }}>
         <ReportRowSkeleton />
@@ -90,13 +94,13 @@ function FeedState({ filter, searching, canPost }: { filter: Filter; searching: 
     )
   }
 
-  if (store.feed === 'error') {
+  if (feed === 'error') {
     return (
       <Message
         icon='exclamationmark.triangle'
         title='Couldn’t open this blog'
         body='The copy on this device couldn’t be read. Your member key is safe.'
-        action={<Button kind='secondary' label='Reload' onPress={store.refresh} />}
+        action={<Button kind='secondary' label='Reload' onPress={() => dispatch(refreshFeed())} />}
       />
     )
   }

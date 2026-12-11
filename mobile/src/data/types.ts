@@ -59,3 +59,17 @@ export type Membership = 'none' | 'pending' | 'member' | 'removed'
 export type Network = 'connecting' | 'online' | 'offline'
 export type LoadState = 'loading' | 'ready' | 'empty' | 'error'
 export type Proving = { phase: 'idle' } | { phase: 'proving'; progress: number } | { phase: 'sending' } | { phase: 'done' } | { phase: 'failed'; reason: string }
+
+export type Draft = {
+  politician: Politician | null
+  newPolitician: string
+  title: string
+  text: string
+  kind: ClaimKind
+  amount: string
+  date: string
+  source: string
+  mode: 'pseudonym' | 'burner'
+}
+
+export type Blog = { key: string; name: string; members: number; day: string | null }

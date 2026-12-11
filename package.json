@@ -9,6 +9,7 @@
   },
   "scripts": {
     "test": "brittle-node test/*.test.js",
+    "test:mobile": "npm --prefix mobile test",
     "fetch-artifacts": "npm --prefix ../testigo run fetch-artifacts"
   },
   "license": "Apache-2.0",

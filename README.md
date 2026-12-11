@@ -18,6 +18,8 @@ Research prototype. Unaudited. Not safe yet for anyone a state or a cartel is lo
 
 **Runs on** macOS and Linux as a CLI (Node), and on iPad as an Expo app that proves natively and checks every proof in a Bare worklet.
 
+**App state** is a Redux Toolkit store (`mobile/src/store`): slices by domain, thunks that reach the worklet through `extraArgument`, memoized selectors, and 22 store tests that run in Node (`npm run test:mobile`).
+
 **Tests.** 28 tests, 136 asserts, all passing. The anonymous authorship code comes from Testigo (`../testigo/packages/authorship`), so clone [testigo](https://github.com/danielAsaboro/testigo) next to this folder first.
 
 ```bash

@@ -1,5 +1,7 @@
 # Citizen Blog
 
+[![ci](https://github.com/danielAsaboro/citizen-blog/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/danielAsaboro/citizen-blog/actions/workflows/ci.yml?query=branch%3Amain)
+
 Citizens report how politicians handle public money. Reports are anonymous or pseudonymous, other citizens confirm or dispute them, and a pseudonym that keeps being right earns reputation. No server: every reader holds a copy, so a post survives its author going quiet.
 
 Research prototype. Unaudited. Not safe yet for anyone a state or a cartel is looking for (see [Limits](#limits)).

@@ -16,6 +16,7 @@ import {
   networkOf,
   peersOf,
   selectBlog,
+  selectAgo,
   selectConnecting,
   selectIdentity,
   selectOverridden,
@@ -83,3 +84,7 @@ export function useLastSynced() {
   const now = useStore(sessionStore, (s) => (live === undefined ? s.now : 0))
   return lastSyncedOf(live, now)
 }
+
+// A relative time ("5 min ago") that keeps up with the clock. The row using
+// it re-renders when its own label changes, not on every 5-second tick.
+export const useAgo = (iso: string) => useStore(sessionStore, (s) => selectAgo(s, iso))

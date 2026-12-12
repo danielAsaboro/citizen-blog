@@ -1,7 +1,7 @@
 // This device: has the peer answered yet, is there a member identity, has the
 // person finished onboarding, and when the app last went looking for peers
 // (an empty peer list reads as "connecting" for a while after that). The
-// coarse clock lives here too: only "connecting" reads it.
+// coarse clock lives here too: "connecting" and relative times (useAgo) read it.
 //
 // No persist middleware, on purpose: the member identity is a key, and the
 // worklet keeps what must survive a restart. Don't add it.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
-import { peerUpdated, politicianNameOf, previewCleared, previewForced, readStatus } from '../src/store'
-import { selectBlog, selectPolitician, selectPoliticians, selectReport, selectReports, selectReportsAbout, selectReputation } from '../src/store/selectors'
-import { feedStore } from '../src/store/testing'
+import { clockTicked, peerUpdated, politicianNameOf, previewCleared, previewForced, readStatus } from '../src/store'
+import { selectAgo, selectBlog, selectPolitician, selectPoliticians, selectReport, selectReports, selectReportsAbout, selectReputation } from '../src/store/selectors'
+import { feedStore, sessionStore } from '../src/store/testing'
 import { message, post, setup } from './fakes'
 
 const feed = () => feedStore.getState()
@@ -139,3 +139,29 @@ describe('report rows', () => {
     })
   })
 })
+
+// A row's time label follows the store's clock (useAgo). The hook selects the
+// label itself, a string, so a tick re-renders the row only when it changes.
+describe('a row’s relative time', () => {
+  const posted = '2026-12-01T10:00:00Z'
+  const at = (iso: string) => {
+    clockTicked(Date.parse(iso))
+    return selectAgo(sessionStore.getState(), posted)
+  }
+
+  test('follows the clock', () => {
+    setup()
+    expect(at('2026-12-01T10:00:30Z')).toBe('Just now')
+    expect(at('2026-12-01T10:05:00Z')).toBe('5 min ago')
+    expect(at('2026-12-01T13:00:00Z')).toBe('3 h ago')
+    expect(at('2026-12-02T10:00:00Z')).toBe('Yesterday')
+  })
+
+  test('stays the same string across ticks inside one label', () => {
+    setup()
+    const labels = ['10:05:00', '10:05:05', '10:05:10', '10:05:25'].map((t) => at(`2026-12-01T${t}Z`))
+    expect(new Set(labels)).toEqual(new Set(['5 min ago']))
+    expect(at('2026-12-01T10:06:00Z')).toBe('6 min ago')
+  })
+})
+

@@ -2,6 +2,7 @@
 // Node) and the named hooks screens call (hooks.ts). Forced preview values win,
 // then the peer's state, then a default. Derived lists are memoised on the
 // entity records they come from.
+import { ago } from '../format'
 import type { Blog, LoadState, Membership, Network, Politician, Report, Reputation } from '../data/types'
 import { toPoliticians, toReport } from './convert'
 import { allOf } from './entities'
@@ -39,6 +40,9 @@ function reportOf(p: PeerPost) {
 
 export const selectIdentity = (s: Session): 'none' | 'creating' | 'ready' => (s.commitment ? 'ready' : s.creating ? 'creating' : 'none')
 export const selectConnecting = (s: Session) => s.now - s.joinedAt < CONNECTING_MS
+// "5 min ago" at the store's clock. A string, so a hook on it re-renders only
+// when the label changes, not on every tick.
+export const selectAgo = (s: Session, iso: string) => ago(iso, s.now)
 
 // --- feed
 

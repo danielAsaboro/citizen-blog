@@ -1,20 +1,23 @@
 // One report in a list: the stamp, the claim in one line, and who backs it.
 // Memoised: a row re-renders only when its Report object (kept per post by
 // selectors.ts) or the name string changes, so a feed update re-renders the
-// rows whose post changed and no others.
+// rows whose post changed and no others. Its time label follows the clock
+// through useAgo, which re-renders the row only when the label changes.
 import { router } from 'expo-router'
 import { memo } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import type { Report } from './data/types'
-import { ago, nairaShort } from './format'
+import { nairaShort } from './format'
 import { Stamp } from './receipt'
+import { useAgo } from './store'
 import { radius, space, type, useColors } from './theme'
 import { Skeleton } from './ui'
 
 export const ReportRow = memo(function ReportRow({ report, politicianName }: { report: Report; politicianName: string }) {
   const c = useColors()
+  const posted = useAgo(report.postedAt)
   const total = report.claims.reduce((s, cl) => s + cl.amount, 0)
-  const byline = [report.author ? `Pseudonym ${report.author.slice(0, 4)}` : 'Anonymous', `${report.votes.length} ${report.votes.length === 1 ? 'vote' : 'votes'}`, ago(report.postedAt)].filter(Boolean).join(' · ')
+  const byline = [report.author ? `Pseudonym ${report.author.slice(0, 4)}` : 'Anonymous', `${report.votes.length} ${report.votes.length === 1 ? 'vote' : 'votes'}`, posted].filter(Boolean).join(' · ')
   return (
     <Pressable
       onPress={() => router.push(`/reports/${report.id}`)}

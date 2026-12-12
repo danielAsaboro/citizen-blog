@@ -74,7 +74,8 @@ test('a post shows the seeder’s hour, and nothing appears before the tick', as
   const post = await eventually(() => editor.post(id))
   t.ok(/T\d\d:00Z$/.test(post.at), 'stamped to the hour: ' + post.at)
   t.absent(post.body.postedAt, 'no time from the author’s clock')
-  t.is(submissions.held.size, 0)
+  // The seeder forgets the op just after relaying it, not at the same instant
+  t.ok(await eventually(() => submissions.held.size === 0), 'nothing left held')
 })
 
 test('the seeder cannot change a word of what it relays', async (t) => {

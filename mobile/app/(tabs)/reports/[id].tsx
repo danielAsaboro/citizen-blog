@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Stack, router, useLocalSearchParams } from 'expo-router'
-import { fetchEvidence, politicianOf, resetProving, selectMembership, selectPoliticians, selectProving, selectPseudonym, selectReport, useAppDispatch, useAppSelector, castVote } from '../../../src/store'
+import { castVote, fetchEvidence, politicianOf, provingDismissed, useMembership, usePoliticians, useProving, usePseudonym, useReport } from '../../../src/store'
 import type { Claim, Report, Stance, Vote } from '../../../src/data/types'
 import { ago, longDate } from '../../../src/format'
 import { ProvingCard } from '../../../src/proving'
@@ -14,8 +14,8 @@ export default function ReportScreen() {
   const c = useColors()
   const { id } = useLocalSearchParams<{ id: string }>()
   const { width } = useWindowDimensions()
-  const report = useAppSelector((s) => selectReport(s, id))
-  const politicians = useAppSelector(selectPoliticians)
+  const report = useReport(id)
+  const politicians = usePoliticians()
 
   // Play the stamp once when a vote in front of you changes the status.
   const firstStatus = useRef(report?.status)
@@ -87,7 +87,6 @@ export default function ReportScreen() {
 // claim's SHA-256, then opened from this device's copy.
 function SourceRow({ source, date }: { source: Claim['source']; date: string }) {
   const c = useColors()
-  const dispatch = useAppDispatch()
   const { label, url, sha256: hash, drive } = source
   const [state, setState] = useState<'idle' | 'fetching' | 'missing' | 'failed'>('idle')
   const [size, setSize] = useState<number | null>(null)
@@ -96,7 +95,7 @@ function SourceRow({ source, date }: { source: Claim['source']; date: string }) 
     if (url && !drive) return Linking.openURL(url)
     setState('fetching')
     try {
-      const res = await dispatch(fetchEvidence(source)).unwrap()
+      const res = await fetchEvidence(source)
       if (!res.found) return setState('missing')
       setSize(res.size ?? null)
       setState('idle')
@@ -136,7 +135,7 @@ function formatSize(bytes: number) {
 
 function VoteRow({ vote }: { vote: Vote }) {
   const c = useColors()
-  const pseudonym = useAppSelector(selectPseudonym)
+  const pseudonym = usePseudonym()
   const mine = !!pseudonym && vote.pseudonym === pseudonym
   return (
     <View style={d.vote}>
@@ -155,15 +154,14 @@ function VoteRow({ vote }: { vote: Vote }) {
 
 function VotePanel({ report }: { report: Report }) {
   const c = useColors()
-  const dispatch = useAppDispatch()
-  const pseudonym = useAppSelector(selectPseudonym)
-  const membership = useAppSelector(selectMembership)
-  const proving = useAppSelector(selectProving)
+  const pseudonym = usePseudonym()
+  const membership = useMembership()
+  const proving = useProving()
   const [stance, setStance] = useState<Stance | null>(null)
   const [note, setNote] = useState('')
 
   useEffect(() => () => {
-    dispatch(resetProving())
+    provingDismissed()
   }, [])
 
   const mine = !!pseudonym && report.author === pseudonym
@@ -185,11 +183,11 @@ function VotePanel({ report }: { report: Report }) {
         doneTitle={stance === 'dispute' ? 'Dispute counted' : 'Confirmation counted'}
         doneBody='Every reader will see it the next time they sync. Your pseudonym earns reputation if others agree.'
         onDone={() => {
-          dispatch(resetProving())
+          provingDismissed()
           setStance(null)
           setNote('')
         }}
-        onRetry={() => stance && dispatch(castVote({ id: report.id, stance, note }))}
+        onRetry={() => stance && castVote({ id: report.id, stance, note })}
       />
     )
   }
@@ -207,7 +205,7 @@ function VotePanel({ report }: { report: Report }) {
         />
         <View style={{ flexDirection: 'row', gap: space.sm }}>
           <Button kind='secondary' label='Cancel' onPress={() => setStance(null)} style={{ flex: 1 }} />
-          <Button label={stance === 'confirm' ? 'Confirm' : 'Dispute'} onPress={() => dispatch(castVote({ id: report.id, stance, note }))} style={{ flex: 1 }} />
+          <Button label={stance === 'confirm' ? 'Confirm' : 'Dispute'} onPress={() => castVote({ id: report.id, stance, note })} style={{ flex: 1 }} />
         </View>
       </View>
     )

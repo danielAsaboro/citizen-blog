@@ -1,10 +1,13 @@
-// Everything the screens read. Overrides from the preview page win, then the
-// peer's state, then a default. Derived lists are memoized with createSelector.
-import { createSelector } from '@reduxjs/toolkit'
+// Everything the screens read, as plain functions of store state (tested in
+// Node) and the named hooks screens call (hooks.ts). Forced preview values win,
+// then the peer's state, then a default. Derived lists are memoised on the
+// entity records they come from.
 import type { Blog, LoadState, Membership, Network, Politician, Report, Reputation } from '../data/types'
 import { toPoliticians, toReport } from './convert'
-import { politiciansAdapter, postsAdapter, type PeerPost } from './feed'
-import type { RootState } from './index'
+import { allOf } from './entities'
+import type { Feed, PeerPost } from './feed'
+import type { Overrides } from './preview'
+import type { Session } from './session'
 
 // How long after joining an empty peer list still reads as "finding peers".
 export const CONNECTING_MS = 20000
@@ -12,22 +15,16 @@ export const CONNECTING_MS = 20000
 const NO_REPORTS: Report[] = []
 const NO_POLITICIANS: Politician[] = []
 
-const posts = postsAdapter.getSelectors((s: RootState) => s.feed.posts)
-const rawPoliticians = politiciansAdapter.getSelectors((s: RootState) => s.feed.politicians)
-
-export const selectStarted = (s: RootState) => s.session.started
-export const selectOnboarded = (s: RootState) => s.session.onboarded
-export const selectCommitment = (s: RootState) => s.session.commitment
-export const selectIdentity = (s: RootState): 'none' | 'creating' | 'ready' => (s.session.commitment ? 'ready' : s.session.creating ? 'creating' : 'none')
-export const selectJoinError = (s: RootState) => s.joining.joinError
-export const selectProving = (s: RootState) => s.proving.current
-export const selectOverridden = (s: RootState) => Object.keys(s.overrides).length > 0
-
-const selectLive = (s: RootState) => s.feed.head
-
-export const selectBlog = createSelector([selectLive], (live): Blog | null =>
-  live ? { key: live.key, name: live.name || 'Untitled blog', members: live.members, day: live.day } : null
-)
+// Recomputes only when one of its inputs changes identity (createSelector's
+// default, one result deep).
+function memo<A extends unknown[], R>(derive: (...args: A) => R) {
+  let last: { args: A; result: R } | null = null
+  return (...args: A) => {
+    if (last && args.length === last.args.length && args.every((a, i) => Object.is(a, last!.args[i]))) return last.result
+    last = { args, result: derive(...args) }
+    return last.result
+  }
+}
 
 // Unchanged posts keep their object identity across updates, so each one is
 // converted once, when it changes.
@@ -38,38 +35,53 @@ function reportOf(p: PeerPost) {
   return r
 }
 
-export const selectReports = createSelector([selectLive, posts.selectAll], (live, all) => (live ? all.map(reportOf) : NO_REPORTS))
+// --- session
 
-export const selectReport = createSelector([selectReports, (_: RootState, id: string) => id], (reports, id) => reports.find((r) => r.id === id))
+export const selectIdentity = (s: Session): 'none' | 'creating' | 'ready' => (s.commitment ? 'ready' : s.creating ? 'creating' : 'none')
+export const selectConnecting = (s: Session) => s.now - s.joinedAt < CONNECTING_MS
 
-export const selectReportsAbout = createSelector([selectReports, (_: RootState, slug: string) => slug], (reports, slug) => reports.filter((r) => r.politician === slug))
+// --- feed
 
-export const selectPoliticians = createSelector([selectLive, rawPoliticians.selectAll, posts.selectAll], (live, pols, feed) =>
-  live ? toPoliticians(pols, feed) : NO_POLITICIANS
+const hasBlog = (f: Feed) => f.head !== null
+
+const reports = memo((live: boolean, posts: Feed['posts']) => (live ? allOf(posts).map(reportOf) : NO_REPORTS))
+export const selectReports = (f: Feed) => reports(hasBlog(f), f.posts)
+
+export const selectReport = (f: Feed, id: string) => selectReports(f).find((r) => r.id === id)
+
+export const selectReportsAbout = (f: Feed, slug: string) => selectReports(f).filter((r) => r.politician === slug)
+
+const politicians = memo((live: boolean, pols: Feed['politicians'], posts: Feed['posts']) =>
+  live ? toPoliticians(allOf(pols), allOf(posts)) : NO_POLITICIANS
 )
+export const selectPoliticians = (f: Feed) => politicians(hasBlog(f), f.politicians, f.posts)
 
-const livePeers = (s: RootState) => s.feed.head?.peers ?? 0
+export const selectPolitician = (f: Feed, slug: string) => selectPoliticians(f).find((p) => p.slug === slug)
 
-export const selectPeers = (s: RootState) => {
-  const forced = s.overrides.network
-  return forced ? (forced === 'online' ? Math.max(livePeers(s), 1) : 0) : livePeers(s)
-}
-
-export const selectNetwork = (s: RootState): Network =>
-  s.overrides.network ?? (livePeers(s) > 0 ? 'online' : s.clock.now - s.joining.joinedAt < CONNECTING_MS ? 'connecting' : 'offline')
-
-export const selectLastSynced = (s: RootState) => s.feed.head?.synced ?? new Date(s.clock.now).toISOString()
-
-export const selectFeedState = (s: RootState): LoadState => s.overrides.feed ?? (s.feed.head ? 'ready' : 'loading')
-
-export const selectMembership = (s: RootState): Membership =>
-  s.overrides.membership ?? s.feed.head?.membership ?? (s.session.commitment ? 'pending' : 'none')
-
-export const selectPseudonym = (s: RootState) => s.feed.head?.pseudonym ?? null
-
-export const selectReputation = createSelector(
-  [(s: RootState) => s.feed.head?.reputation, selectPseudonym],
-  (rep, pseudonym): Reputation => rep ?? { pseudonym: pseudonym ?? '', score: 0, posts: 0, votes: 0 }
+const blog = memo((key?: string, name?: string | null, members?: number, day?: string | null): Blog | null =>
+  key === undefined ? null : { key, name: name || 'Untitled blog', members: members ?? 0, day: day ?? null }
 )
+export const selectBlog = ({ head: h }: Feed) => blog(h?.key, h?.name, h?.members, h?.day)
 
-export const selectBurnerSlotsLeft = (s: RootState) => s.overrides.burnerSlotsLeft ?? s.feed.head?.burnerSlotsLeft ?? 3
+export const selectPseudonym = (f: Feed) => f.head?.pseudonym ?? null
+
+const reputation = memo((rep: Reputation | null | undefined, pseudonym: string | null): Reputation => rep ?? { pseudonym: pseudonym ?? '', score: 0, posts: 0, votes: 0 })
+export const selectReputation = (f: Feed) => reputation(f.head?.reputation, selectPseudonym(f))
+
+// --- across stores: the preview's forced value, then the live one
+
+export const peersOf = (forced: Network | undefined, live: number) => (forced ? (forced === 'online' ? Math.max(live, 1) : 0) : live)
+
+export const networkOf = (forced: Network | undefined, live: number, connecting: boolean): Network =>
+  forced ?? (live > 0 ? 'online' : connecting ? 'connecting' : 'offline')
+
+export const feedStateOf = (forced: LoadState | undefined, live: boolean): LoadState => forced ?? (live ? 'ready' : 'loading')
+
+export const membershipOf = (forced: Membership | undefined, live: Membership | undefined, commitment: string | null): Membership =>
+  forced ?? live ?? (commitment ? 'pending' : 'none')
+
+export const burnerSlotsOf = (forced: number | undefined, live: number | undefined) => forced ?? live ?? 3
+
+export const lastSyncedOf = (live: string | undefined, now: number) => live ?? new Date(now).toISOString()
+
+export const selectOverridden = (o: Overrides) => Object.keys(o).length > 0

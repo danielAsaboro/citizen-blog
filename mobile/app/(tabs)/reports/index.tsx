@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { FlatList, View, useWindowDimensions } from 'react-native'
 import { Stack, router } from 'expo-router'
-import { politicianOf, refreshFeed, selectFeedState, selectMembership, selectPoliticians, selectReports, useAppDispatch, useAppSelector } from '../../../src/store'
+import { politicianOf, refreshFeed, useFeedState, useMembership, usePoliticians, useReports } from '../../../src/store'
 import type { Status } from '../../../src/data/types'
 import { ReportRow, ReportRowSkeleton } from '../../../src/report-row'
 import { MembershipNotice, NetworkLine } from '../../../src/status'
@@ -12,10 +12,10 @@ import { Button, Message, Segmented } from '../../../src/ui'
 type Filter = 'all' | Status
 
 export default function Reports() {
-  const reports = useAppSelector(selectReports)
-  const politicians = useAppSelector(selectPoliticians)
-  const feed = useAppSelector(selectFeedState)
-  const membership = useAppSelector(selectMembership)
+  const reports = useReports()
+  const politicians = usePoliticians()
+  const feed = useFeedState()
+  const membership = useMembership()
   const { width } = useWindowDimensions()
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
@@ -81,8 +81,7 @@ export default function Reports() {
 }
 
 function FeedState({ filter, searching, canPost }: { filter: Filter; searching: boolean; canPost: boolean }) {
-  const dispatch = useAppDispatch()
-  const feed = useAppSelector(selectFeedState)
+  const feed = useFeedState()
 
   if (feed === 'loading') {
     return (
@@ -100,7 +99,7 @@ function FeedState({ filter, searching, canPost }: { filter: Filter; searching: 
         icon='exclamationmark.triangle'
         title='Couldn’t open this blog'
         body='The copy on this device couldn’t be read. Your member key is safe.'
-        action={<Button kind='secondary' label='Reload' onPress={() => dispatch(refreshFeed())} />}
+        action={<Button kind='secondary' label='Reload' onPress={() => refreshFeed()} />}
       />
     )
   }

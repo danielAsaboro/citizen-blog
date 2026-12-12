@@ -1,6 +1,6 @@
 // Network and membership notices shown at the top of the main screens.
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
-import { refreshFeed, selectLastSynced, selectMembership, selectNetwork, selectPeers, useAppDispatch, useAppSelector } from './store'
+import { refreshFeed, useLastSynced, useMembership, useNetwork, usePeers } from './store'
 import { ago } from './format'
 import { radius, space, type, useColors } from './theme'
 import { Icon } from './ui'
@@ -8,10 +8,9 @@ import { Icon } from './ui'
 // Online is quiet meta. Connecting and offline say what it means for you.
 export function NetworkLine() {
   const c = useColors()
-  const dispatch = useAppDispatch()
-  const network = useAppSelector(selectNetwork)
-  const peers = useAppSelector(selectPeers)
-  const lastSynced = useAppSelector(selectLastSynced)
+  const network = useNetwork()
+  const peers = usePeers()
+  const lastSynced = useLastSynced()
 
   if (network === 'online') {
     return (
@@ -34,7 +33,7 @@ export function NetworkLine() {
   }
 
   return (
-    <Pressable onPress={() => dispatch(refreshFeed())} style={[n.banner, { backgroundColor: c.raised }]}>
+    <Pressable onPress={() => refreshFeed()} style={[n.banner, { backgroundColor: c.raised }]}>
       <Icon name='wifi.slash' size={16} color={c.secondary} />
       <Text style={[type.callout, { color: c.text, flex: 1 }]}>
         No peers right now. You’re reading your copy from {ago(lastSynced).toLowerCase()}.
@@ -46,7 +45,7 @@ export function NetworkLine() {
 
 export function MembershipNotice() {
   const c = useColors()
-  const membership = useAppSelector(selectMembership)
+  const membership = useMembership()
   if (membership === 'member' || membership === 'none') return null
 
   const removed = membership === 'removed'

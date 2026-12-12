@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Draft } from '../src/data/types'
-import { castVote, overridesSet, peerUpdated, publishPost, resetProving, selectOverridden, selectProving } from '../src/store'
+import { castVote, peerUpdated, previewForced, provingDismissed, publishPost } from '../src/store'
 import { NO_PEERS } from '../src/store/convert'
 import { PROOF_MS } from '../src/store/proving'
+import { selectOverridden } from '../src/store/selectors'
+import { previewStore, provingStore } from '../src/store/testing'
 import { message, setup } from './fakes'
 
 const draft: Draft = {
@@ -25,6 +27,8 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
+const proving = () => provingStore.getState().current
+
 beforeEach(() => {
   vi.useFakeTimers()
 })
@@ -35,76 +39,121 @@ afterEach(() => {
 describe('proving and sending', () => {
   test('a vote goes idle, proving with a growing bar, then done', async () => {
     const call = deferred<void>()
-    const { store, peer } = setup({ vote: () => call.promise })
-    expect(selectProving(store.getState())).toEqual({ phase: 'idle' })
+    const { peer } = setup({ vote: () => call.promise })
+    expect(proving()).toEqual({ phase: 'idle' })
 
-    const run = store.dispatch(castVote({ id: 'post-1', stance: 'confirm', note: '  checked the gazette ' }))
-    expect(selectProving(store.getState())).toEqual({ phase: 'proving', progress: 0 })
+    const run = castVote({ id: 'post-1', stance: 'confirm', note: '  checked the gazette ' })
+    expect(proving()).toEqual({ phase: 'proving', progress: 0 })
 
     await vi.advanceTimersByTimeAsync(PROOF_MS / 2)
-    const half = selectProving(store.getState())
+    const half = proving()
     expect(half.phase === 'proving' && half.progress).toBeCloseTo(0.5, 1)
 
     await vi.advanceTimersByTimeAsync(PROOF_MS * 2)
-    expect(selectProving(store.getState())).toEqual({ phase: 'proving', progress: 0.95 })
+    expect(proving()).toEqual({ phase: 'proving', progress: 0.95 })
 
     call.resolve()
     await run
-    expect(selectProving(store.getState())).toEqual({ phase: 'done' })
+    expect(proving()).toEqual({ phase: 'done' })
     expect(peer.calls).toEqual([{ cmd: 'vote', args: { post: 'post-1', stance: 'confirm', note: 'checked the gazette' } }])
     expect(vi.getTimerCount()).toBe(0)
 
-    store.dispatch(resetProving())
-    expect(selectProving(store.getState())).toEqual({ phase: 'idle' })
+    provingDismissed()
+    expect(proving()).toEqual({ phase: 'idle' })
   })
 
   test('a refused proof fails with a sentence, and a retry starts over', async () => {
     let fail = true
-    const { store } = setup({ vote: () => (fail ? Promise.reject(new Error('no proof: day yet not opened')) : undefined) })
-    await store.dispatch(castVote({ id: 'post-1', stance: 'dispute', note: '' }))
-    expect(selectProving(store.getState())).toEqual({ phase: 'failed', reason: 'The editors haven’t opened today yet, so anonymous posts are paused.' })
+    setup({ vote: () => (fail ? Promise.reject(new Error('no proof: day yet not opened')) : undefined) })
+    expect(await castVote({ id: 'post-1', stance: 'dispute', note: '' })).toEqual({ ok: false, reason: 'The editors haven’t opened today yet, so anonymous posts are paused.' })
+    expect(proving()).toEqual({ phase: 'failed', reason: 'The editors haven’t opened today yet, so anonymous posts are paused.' })
 
     fail = false
-    const retry = store.dispatch(castVote({ id: 'post-1', stance: 'dispute', note: '' }))
-    expect(selectProving(store.getState())).toEqual({ phase: 'proving', progress: 0 })
+    const retry = castVote({ id: 'post-1', stance: 'dispute', note: '' })
+    expect(proving()).toEqual({ phase: 'proving', progress: 0 })
     await retry
-    expect(selectProving(store.getState())).toEqual({ phase: 'done' })
+    expect(proving()).toEqual({ phase: 'done' })
   })
 
   test('a run that ends after the card was dismissed does not bring it back', async () => {
     const call = deferred<void>()
-    const { store } = setup({ vote: () => call.promise })
-    const run = store.dispatch(castVote({ id: 'post-1', stance: 'confirm', note: '' }))
-    store.dispatch(resetProving())
+    setup({ vote: () => call.promise })
+    const run = castVote({ id: 'post-1', stance: 'confirm', note: '' })
+    provingDismissed()
     await vi.advanceTimersByTimeAsync(1000)
     call.resolve()
     await run
-    expect(selectProving(store.getState())).toEqual({ phase: 'idle' })
+    expect(proving()).toEqual({ phase: 'idle' })
+  })
+
+  test('a late failure after dismissal does not bring the card back either', async () => {
+    const call = deferred<void>()
+    setup({ vote: () => call.promise })
+    const run = castVote({ id: 'post-1', stance: 'confirm', note: '' })
+    provingDismissed()
+    call.reject(new Error('no proof: day yet not opened'))
+    expect(await run).toMatchObject({ ok: false })
+    expect(proving()).toEqual({ phase: 'idle' })
+  })
+
+  test('the bar stops moving once the card is dismissed', async () => {
+    const call = deferred<void>()
+    setup({ vote: () => call.promise })
+    const run = castVote({ id: 'post-1', stance: 'confirm', note: '' })
+    await vi.advanceTimersByTimeAsync(1000)
+    provingDismissed()
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(proving()).toEqual({ phase: 'idle' })
+    expect(provingStore.getState().run).toBe(null)
+    call.resolve()
+    await run
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  test('an older run that ends late leaves the newer run in charge', async () => {
+    const first = deferred<void>()
+    const second = deferred<void>()
+    const calls = [first, second]
+    setup({ vote: () => calls.shift()!.promise })
+    const a = castVote({ id: 'post-1', stance: 'confirm', note: '' })
+    provingDismissed()
+    const b = castVote({ id: 'post-2', stance: 'dispute', note: '' })
+    await vi.advanceTimersByTimeAsync(PROOF_MS / 2)
+
+    first.resolve()
+    await a
+    const mid = proving()
+    expect(mid.phase === 'proving' && mid.progress).toBeCloseTo(0.5, 1)
+
+    second.reject(new Error('Error: not a member of this group'))
+    await b
+    expect(proving()).toEqual({ phase: 'failed', reason: 'An editor hasn’t added your member key to this blog yet.' })
+    expect(vi.getTimerCount()).toBe(0)
   })
 
   test('the preview page can make the next send fail once', async () => {
-    const { store, peer } = setup({ post: () => ({ id: 'new-post' }) })
-    store.dispatch(peerUpdated(message()))
-    store.dispatch(overridesSet({ failNext: true }))
+    const { peer } = setup({ post: () => ({ id: 'new-post' }) })
+    peerUpdated(message())
+    previewForced({ failNext: true })
 
-    const res = await store.dispatch(publishPost(draft))
-    expect(res.payload).toBe(NO_PEERS)
-    expect(selectProving(store.getState())).toEqual({ phase: 'failed', reason: NO_PEERS })
+    const res = await publishPost(draft)
+    expect(res).toEqual({ ok: false, reason: NO_PEERS })
+    expect(proving()).toEqual({ phase: 'failed', reason: NO_PEERS })
     expect(peer.calls).toEqual([])
-    expect(selectOverridden(store.getState())).toBe(false)
+    expect(selectOverridden(previewStore.getState())).toBe(false)
 
-    const again = await store.dispatch(publishPost(draft))
-    expect(again.payload).toBe('new-post')
-    expect(selectProving(store.getState())).toEqual({ phase: 'done' })
+    const again = await publishPost(draft)
+    expect(again).toEqual({ ok: true, value: 'new-post' })
+    expect(proving()).toEqual({ phase: 'done' })
   })
 })
 
 describe('posting', () => {
   test('a draft becomes a post body in kobo with a trimmed source', async () => {
-    const { store, peer, confirms } = setup({ post: () => ({ id: 'abc' }) })
-    store.dispatch(peerUpdated(message()))
-    const res = await store.dispatch(publishPost(draft))
-    expect(publishPost.fulfilled.match(res) && res.payload).toBe('abc')
+    const { peer, confirms } = setup({ post: () => ({ id: 'abc' }) })
+    peerUpdated(message())
+    const res = await publishPost(draft)
+    expect(res).toEqual({ ok: true, value: 'abc' })
     expect(confirms).toEqual([])
     expect(peer.calls).toEqual([
       {
@@ -123,20 +172,37 @@ describe('posting', () => {
   })
 
   test('an anonymous post in a tiny blog asks first, and declining sends nothing', async () => {
-    const { store, peer } = setup({ post: () => ({ id: 'abc' }) }, { confirmSmallGroup: async () => false })
-    store.dispatch(peerUpdated(message({ members: 3 })))
-    const res = await store.dispatch(publishPost({ ...draft, mode: 'burner' }))
-    expect(publishPost.rejected.match(res) && res.meta.condition).toBe(true)
+    const { peer } = setup({ post: () => ({ id: 'abc' }) }, { confirmSmallGroup: async () => false })
+    peerUpdated(message({ members: 3 }))
+    const res = await publishPost({ ...draft, mode: 'burner' })
+    expect(res).toEqual({ ok: false, declined: true })
     expect(peer.calls).toEqual([])
-    expect(selectProving(store.getState())).toEqual({ phase: 'idle' })
+    expect(proving()).toEqual({ phase: 'idle' })
+  })
+
+  test('a post body that cannot be built fails the run instead of throwing', async () => {
+    const { peer } = setup({ post: () => ({ id: 'abc' }) })
+    peerUpdated(message())
+    const res = await publishPost({ ...draft, newPolitician: undefined as unknown as string })
+    expect(res.ok).toBe(false)
+    expect(proving().phase).toBe('failed')
+    expect(peer.calls).toEqual([])
+  })
+
+  test('a pseudonymous post in a tiny blog does not ask', async () => {
+    const { peer, confirms } = setup({ post: () => ({ id: 'abc' }) })
+    peerUpdated(message({ members: 2 }))
+    await publishPost(draft)
+    expect(confirms).toEqual([])
+    expect(peer.calls[0].args).toMatchObject({ mode: 'pseudonym', allowSmallGroup: false })
   })
 
   test('posting anyway tells the peer the author accepted a small group', async () => {
-    const { store, peer, confirms } = setup({ post: () => ({ id: 'abc' }) })
-    store.dispatch(peerUpdated(message({ members: 3 })))
-    await store.dispatch(publishPost({ ...draft, mode: 'burner' }))
+    const { peer, confirms } = setup({ post: () => ({ id: 'abc' }) })
+    peerUpdated(message({ members: 3 }))
+    await publishPost({ ...draft, mode: 'burner' })
     expect(confirms).toEqual([3])
     expect(peer.calls[0].args).toMatchObject({ mode: 'burner', allowSmallGroup: true })
-    expect(selectProving(store.getState())).toEqual({ phase: 'done' })
+    expect(proving()).toEqual({ phase: 'done' })
   })
 })

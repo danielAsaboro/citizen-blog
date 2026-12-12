@@ -2,20 +2,19 @@
 import { useState } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Stack } from 'expo-router'
-import { overridesCleared, overridesSet, resetOnboarding, selectBurnerSlotsLeft, selectFeedState, selectMembership, selectNetwork, selectOverridden, useAppDispatch, useAppSelector } from '../../../src/store'
+import { previewCleared, previewForced, resetOnboarding, useBurnerSlotsLeft, useFeedState, useMembership, useNetwork, useOverridden } from '../../../src/store'
 import type { LoadState, Membership, Network } from '../../../src/data/types'
 import { space, type, useColors } from '../../../src/theme'
 import { Button, SectionTitle, Segmented } from '../../../src/ui'
 
 export default function States() {
   const c = useColors()
-  const dispatch = useAppDispatch()
-  const membership = useAppSelector(selectMembership)
-  const network = useAppSelector(selectNetwork)
-  const feed = useAppSelector(selectFeedState)
-  const burnerSlotsLeft = useAppSelector(selectBurnerSlotsLeft)
-  const overridden = useAppSelector(selectOverridden)
-  const set = (patch: Parameters<typeof overridesSet>[0]) => dispatch(overridesSet(patch))
+  const membership = useMembership()
+  const network = useNetwork()
+  const feed = useFeedState()
+  const burnerSlotsLeft = useBurnerSlotsLeft()
+  const overridden = useOverridden()
+  const set = previewForced
   const [next, setNext] = useState<'ok' | 'fail'>('ok')
   return (
     <>
@@ -74,8 +73,8 @@ export default function States() {
             options={['0', '1', '2', '3'].map((v) => ({ value: v, label: v }))}
           />
         </Group>
-        <Button kind='secondary' label='Back to live data' disabled={!overridden} onPress={() => dispatch(overridesCleared())} />
-        <Button kind='secondary' label='Replay onboarding' onPress={() => dispatch(resetOnboarding())} />
+        <Button kind='secondary' label='Back to live data' disabled={!overridden} onPress={() => previewCleared()} />
+        <Button kind='secondary' label='Replay onboarding' onPress={() => resetOnboarding()} />
       </ScrollView>
     </>
   )

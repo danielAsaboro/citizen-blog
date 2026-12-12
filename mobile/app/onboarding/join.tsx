@@ -3,18 +3,17 @@ import { useState } from 'react'
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native'
 import * as Clipboard from 'expo-clipboard'
 import { useLocalSearchParams } from 'expo-router'
-import { finishOnboarding, joinBlog, joinErrorDismissed, selectBlog, selectJoinError, selectMembership, selectPeers, useAppDispatch, useAppSelector } from '../../src/store'
+import { finishOnboarding, joinBlog, joinErrorDismissed, useBlog, useJoinError, useMembership, usePeers } from '../../src/store'
 import { Step } from '../../src/onboarding'
 import { radius, space, type, useColors } from '../../src/theme'
 import { Button, Field, Icon, Mark } from '../../src/ui'
 
 export default function Join() {
   const c = useColors()
-  const dispatch = useAppDispatch()
-  const blog = useAppSelector(selectBlog)
-  const joinError = useAppSelector(selectJoinError)
-  const peers = useAppSelector(selectPeers)
-  const membership = useAppSelector(selectMembership)
+  const blog = useBlog()
+  const joinError = useJoinError()
+  const peers = usePeers()
+  const membership = useMembership()
   const params = useLocalSearchParams<{ key?: string }>()
   const [key, setKey] = useState(params.key ?? '')
   const [tried, setTried] = useState(false)
@@ -27,7 +26,7 @@ export default function Join() {
       <Step
         step={3}
         title='You’re in'
-        actions={<Button label='Start reading' onPress={() => dispatch(finishOnboarding())} />}
+        actions={<Button label='Start reading' onPress={() => finishOnboarding()} />}
       >
         <View style={[j.blog, { backgroundColor: c.card, borderColor: c.line }]}>
           <Mark size={40} />
@@ -62,7 +61,7 @@ export default function Join() {
           disabled={key.trim().length === 0}
           onPress={() => {
             setTried(true)
-            dispatch(joinBlog(key.trim().replace(/^citizenblog:\/\/join\//, '')))
+            joinBlog(key.trim().replace(/^citizenblog:\/\/join\//, ''))
           }}
         />
       }
@@ -74,7 +73,7 @@ export default function Join() {
         value={key}
         onChangeText={(t) => {
           setKey(t)
-          if (joinError) dispatch(joinErrorDismissed())
+          if (joinError) joinErrorDismissed()
         }}
         error={tried ? joinError : null}
         style={{ fontFamily: 'Menlo', fontSize: 15 }}

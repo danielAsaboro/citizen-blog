@@ -1,7 +1,7 @@
 import { Redirect } from 'expo-router'
-import { selectOnboarded, useAppSelector } from '../src/store'
+import { useOnboarded } from '../src/store'
 
 export default function Index() {
-  const onboarded = useAppSelector(selectOnboarded)
+  const onboarded = useOnboarded()
   return <Redirect href={onboarded ? '/reports' : '/onboarding'} />
 }

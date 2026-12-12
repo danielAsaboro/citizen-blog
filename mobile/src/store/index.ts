@@ -1,40 +1,42 @@
-// The app's Redux store. State is split by domain into slices; the worklet,
-// the confirm dialog and the clock reach the thunks through `services`
-// (see services.ts), so nothing non-serializable is kept in state.
-import { combineSlices, configureStore } from '@reduxjs/toolkit'
-import { useDispatch, useSelector } from 'react-redux'
-import { clockSlice } from './clock'
-import { feedSlice } from './feed'
-import { joiningSlice } from './joining'
-import { overridesSlice } from './overrides'
-import { provingSlice } from './proving'
-import type { Services } from './services'
-import { sessionSlice } from './session'
+// The app's state, in four small vanilla Zustand stores: the device session
+// (identity, onboarding, joining, the clock), the feed mirrored from the peer,
+// the proving card, and the preview page's forced states. Screens read them
+// through the named hooks and change them through the actions below; the raw
+// stores are exported only from ./testing. The worklet, the confirm dialog
+// and the clock reach async actions through connect(), never through state.
+import { feedStore } from './feed'
+import { previewStore } from './preview'
+import { burnerSlotsOf, feedStateOf, lastSyncedOf, membershipOf, networkOf, peersOf, selectConnecting } from './selectors'
+import { connectServices, type Services } from './services'
+import { clockTicked, sessionStore } from './session'
 
-const rootReducer = combineSlices(sessionSlice, joiningSlice, feedSlice, provingSlice, overridesSlice, clockSlice)
-
-export type RootState = ReturnType<typeof rootReducer>
-
-export function makeStore(services: Services, preloadedState?: Partial<RootState>) {
-  return configureStore({
-    reducer: rootReducer,
-    preloadedState: { clock: { now: services.now() }, ...preloadedState },
-    middleware: (getDefaultMiddleware) => getDefaultMiddleware({ thunk: { extraArgument: services } })
-  })
+export function connect(services: Services) {
+  connectServices(services)
+  clockTicked(services.now())
 }
 
-export type AppStore = ReturnType<typeof makeStore>
-export type AppDispatch = AppStore['dispatch']
-
-export const useAppDispatch = useDispatch.withTypes<AppDispatch>()
-export const useAppSelector = useSelector.withTypes<RootState>()
+// The status values the hooks give, read once, for code outside React.
+export function readStatus() {
+  const o = previewStore.getState()
+  const f = feedStore.getState()
+  const s = sessionStore.getState()
+  const live = f.head?.peers ?? 0
+  return {
+    peers: peersOf(o.network, live),
+    network: networkOf(o.network, live, selectConnecting(s)),
+    feedState: feedStateOf(o.feed, f.head !== null),
+    membership: membershipOf(o.membership, f.head?.membership, s.commitment),
+    burnerSlotsLeft: burnerSlotsOf(o.burnerSlotsLeft, f.head?.burnerSlotsLeft),
+    lastSynced: lastSyncedOf(f.head?.synced, s.now)
+  }
+}
 
 export type { Services, PeerClient } from './services'
-export { clockTicked } from './clock'
 export { fetchEvidence, peerFailed, peerUpdated, type PeerMessage } from './feed'
 export { joinBlog, joinErrorDismissed, refreshFeed } from './joining'
-export { overridesCleared, overridesSet } from './overrides'
-export { castVote, publishPost, resetProving } from './proving'
-export { createIdentity, finishOnboarding, leaveBlog, resetOnboarding, startSession } from './session'
+export { previewCleared, previewForced, type Overrides } from './preview'
+export { castVote, provingDismissed, publishPost, type Sent } from './proving'
+export { clockTicked, createIdentity, finishOnboarding, leaveBlog, resetOnboarding, startSession } from './session'
 export { politicianOf } from './convert'
-export * from './selectors'
+export { CONNECTING_MS } from './selectors'
+export * from './hooks'

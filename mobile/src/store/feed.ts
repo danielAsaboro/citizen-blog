@@ -1,10 +1,11 @@
 // What the worklet last said about the blog: its header, and the posts and
 // politicians as normalized entities. peer.mjs sends either a full set or only
-// what changed; setMany swaps in the changed records and leaves the rest
-// untouched, so selectors can convert each post once per change.
-import { createEntityAdapter, createSlice, type PayloadAction } from '@reduxjs/toolkit'
+// what changed; changed records are swapped in and the rest keep their object
+// identity, so selectors convert each post once per change.
 import type { Claim } from '../data/types'
-import { createAppAsyncThunk } from './services'
+import { noEntities, setMany, type Entities } from './entities'
+import { namedStore } from './dev'
+import { services } from './services'
 
 // What peer.mjs sends as `state`. See readState() there.
 export type PeerPost = {
@@ -53,45 +54,47 @@ export type PeerMessage = PeerHead & {
   changes: { full: boolean; version: number; posts: PeerPost[]; politicians: PeerPolitician[] }
 }
 
-// Keyed by feed sequence number, newest first, as the screens list them.
-export const postsAdapter = createEntityAdapter({ selectId: (p: PeerPost) => p.seq, sortComparer: (a, b) => b.seq - a.seq })
-export const politiciansAdapter = createEntityAdapter({ selectId: (p: PeerPolitician) => p.slug })
+export type Feed = {
+  head: PeerHead | null
+  // Keyed by feed sequence number, newest first, as the screens list them.
+  posts: Entities<number, PeerPost>
+  politicians: Entities<string, PeerPolitician>
+  error: string | null
+}
 
-export const feedSlice = createSlice({
-  name: 'feed',
-  initialState: {
-    head: null as PeerHead | null,
-    posts: postsAdapter.getInitialState(),
-    politicians: politiciansAdapter.getInitialState(),
-    error: null as string | null
-  },
-  reducers: {
-    peerUpdated(state, action: PayloadAction<PeerMessage | null>) {
-      if (!action.payload) {
-        state.head = null
-        postsAdapter.removeAll(state.posts)
-        politiciansAdapter.removeAll(state.politicians)
-        return
+export const initialFeed = (): Feed => ({ head: null, posts: noEntities(), politicians: noEntities(), error: null })
+
+export const feedStore = namedStore<Feed>('citizen-blog/feed', initialFeed)
+
+export const postId = (p: PeerPost) => p.seq
+export const newestFirst = (a: PeerPost, b: PeerPost) => b.seq - a.seq
+const politicianId = (p: PeerPolitician) => p.slug
+
+export function peerUpdated(msg: PeerMessage | null) {
+  feedStore.setState(
+    (s) => {
+      if (!msg) return { head: null, posts: noEntities(), politicians: noEntities() }
+      const { changes, ...head } = msg
+      const posts = changes.full ? noEntities<number, PeerPost>() : s.posts
+      const politicians = changes.full ? noEntities<string, PeerPolitician>() : s.politicians
+      return {
+        head,
+        posts: setMany(posts, changes.posts, postId, newestFirst),
+        politicians: setMany(politicians, changes.politicians.filter(Boolean), politicianId)
       }
-      const { changes, ...head } = action.payload
-      state.head = head
-      if (changes.full) {
-        postsAdapter.removeAll(state.posts)
-        politiciansAdapter.removeAll(state.politicians)
-      }
-      postsAdapter.setMany(state.posts, changes.posts)
-      politiciansAdapter.setMany(state.politicians, changes.politicians.filter(Boolean))
     },
-    peerFailed(state, action: PayloadAction<string>) {
-      state.error = action.payload
-    }
-  }
-})
+    false,
+    'peerUpdated'
+  )
+}
 
-export const { peerUpdated, peerFailed } = feedSlice.actions
+export function peerFailed(error: string) {
+  feedStore.setState({ error }, false, 'peerFailed')
+}
 
 // A document held in an author's Hyperdrive, fetched from peers and checked
-// against the claim's hash. The result goes to the screen, not into state.
-export const fetchEvidence = createAppAsyncThunk('feed/evidence', (source: Claim['source'], { extra }) =>
-  extra.peer.call<{ found: boolean; path?: string; size?: number }>('evidence', { source })
-)
+// against the claim's hash. The result goes to the screen, not into state;
+// a refused copy rejects.
+export function fetchEvidence(source: Claim['source']) {
+  return services().peer.call<{ found: boolean; path?: string; size?: number }>('evidence', { source })
+}

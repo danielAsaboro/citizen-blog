@@ -3,7 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-nat
 import { Link, Stack } from 'expo-router'
 import * as Clipboard from 'expo-clipboard'
 import { useState } from 'react'
-import { leaveBlog, selectBlog, selectBurnerSlotsLeft, selectMembership, selectPseudonym, selectReputation, useAppDispatch, useAppSelector } from '../../../src/store'
+import { leaveBlog, useBlog, useBurnerSlotsLeft, useMembership, usePseudonym, useReputation } from '../../../src/store'
 import { shortKey } from '../../../src/format'
 import { MemberCode } from '../../../src/member-code'
 import { radius, space, type, useColors } from '../../../src/theme'
@@ -12,15 +12,14 @@ import { voteWeight } from '../../../src/weight'
 
 export default function You() {
   const c = useColors()
-  const dispatch = useAppDispatch()
-  const membership = useAppSelector(selectMembership)
-  const pseudonym = useAppSelector(selectPseudonym)
-  const burnerSlotsLeft = useAppSelector(selectBurnerSlotsLeft)
+  const membership = useMembership()
+  const pseudonym = usePseudonym()
+  const burnerSlotsLeft = useBurnerSlotsLeft()
   const [seeding, setSeeding] = useState(true)
   const [showKey, setShowKey] = useState(false)
-  const rep = useAppSelector(selectReputation)
+  const rep = useReputation()
   const member = membership === 'member'
-  const blog = useAppSelector(selectBlog)
+  const blog = useBlog()
 
   return (
     <>
@@ -96,7 +95,7 @@ export default function You() {
           </View>
         </View>
 
-        <Button kind='destructive' label='Leave this blog' onPress={() => dispatch(leaveBlog())} />
+        <Button kind='destructive' label='Leave this blog' onPress={() => leaveBlog()} />
       </ScrollView>
     </>
   )

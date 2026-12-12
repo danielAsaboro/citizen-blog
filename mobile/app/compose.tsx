@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { publishPost, resetProving, selectBurnerSlotsLeft, selectPoliticians, selectProving, useAppDispatch, useAppSelector } from '../src/store'
+import { provingDismissed, publishPost, useBurnerSlotsLeft, usePoliticians, useProving } from '../src/store'
 import type { ClaimKind, Draft } from '../src/data/types'
 import { kindLabel, nairaShort } from '../src/format'
 import { ProvingCard } from '../src/proving'
@@ -27,10 +27,9 @@ const empty: Draft = {
 
 export default function Compose() {
   const c = useColors()
-  const dispatch = useAppDispatch()
-  const politicians = useAppSelector(selectPoliticians)
-  const proving = useAppSelector(selectProving)
-  const burnerSlotsLeft = useAppSelector(selectBurnerSlotsLeft)
+  const politicians = usePoliticians()
+  const proving = useProving()
+  const burnerSlotsLeft = useBurnerSlotsLeft()
   const insets = useSafeAreaInsets()
   const [d, setD] = useState<Draft>(empty)
   const [touched, setTouched] = useState(false)
@@ -58,10 +57,10 @@ export default function Compose() {
               : 'Members can now confirm or dispute it. Confirmations raise your pseudonym’s reputation.'
           }
           onDone={() => {
-            dispatch(resetProving())
+            provingDismissed()
             router.back()
           }}
-          onRetry={() => dispatch(publishPost(d))}
+          onRetry={() => publishPost(d)}
         />
       </View>
     )
@@ -176,7 +175,7 @@ export default function Compose() {
         disabled={noBurners}
         onPress={() => {
           setTouched(true)
-          if (valid) dispatch(publishPost(d))
+          if (valid) publishPost(d)
         }}
       />
     </ScrollView>

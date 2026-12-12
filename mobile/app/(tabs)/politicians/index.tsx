@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react'
 import { FlatList, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 import { Stack, router } from 'expo-router'
-import { refreshFeed, selectFeedState, selectPoliticians, useAppDispatch, useAppSelector } from '../../../src/store'
+import { refreshFeed, useFeedState, usePoliticians } from '../../../src/store'
 import type { Politician } from '../../../src/data/types'
 import { nairaShort } from '../../../src/format'
 import { LedgerBar } from '../../../src/receipt'
@@ -10,9 +10,8 @@ import { radius, space, type, useColors } from '../../../src/theme'
 import { Avatar, Button, Message, Skeleton } from '../../../src/ui'
 
 export default function Politicians() {
-  const dispatch = useAppDispatch()
-  const politicians = useAppSelector(selectPoliticians)
-  const feed = useAppSelector(selectFeedState)
+  const politicians = usePoliticians()
+  const feed = useFeedState()
   const [query, setQuery] = useState('')
   const { width } = useWindowDimensions()
   const columns = width >= 900 ? 2 : 1
@@ -48,7 +47,7 @@ export default function Politicians() {
               icon='exclamationmark.triangle'
               title='Couldn’t open this blog'
               body='The copy on this device couldn’t be read. Your member key is safe.'
-              action={<Button kind='secondary' label='Reload' onPress={() => dispatch(refreshFeed())} />}
+              action={<Button kind='secondary' label='Reload' onPress={() => refreshFeed()} />}
             />
           ) : query ? (
             <Message icon='magnifyingglass' title='No matches' body='Search by name or office.' />

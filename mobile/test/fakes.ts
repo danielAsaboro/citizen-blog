@@ -1,6 +1,7 @@
-// A fake worklet peer and a store wired to it, for tests in Node.
-import { makeStore, type PeerMessage, type Services } from '../src/store'
+// A fake worklet peer, and fresh stores connected to it, for tests in Node.
+import { connect, type PeerMessage, type Services } from '../src/store'
 import type { PeerPost } from '../src/store/feed'
+import { resetStores } from '../src/store/testing'
 
 export const KEY = 'ab'.repeat(32)
 
@@ -29,8 +30,9 @@ export function setup(handlers: Record<string, Handler> = {}, opts: Partial<Omit
     confirmSmallGroup: opts.confirmSmallGroup ?? (async (members) => (confirms.push(members), true)),
     now: opts.now ?? (() => Date.now())
   }
-  const store = makeStore(services)
-  return { store, peer, confirms, services }
+  resetStores()
+  connect(services)
+  return { peer, confirms, services }
 }
 
 export function post(seq: number, over: Partial<PeerPost> = {}): PeerPost {

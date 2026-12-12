@@ -15,8 +15,8 @@ import bundle from '../../bundle/worklet.bundle.mjs'
 import proverPage from '../../bundle/prover.bundle.js'
 import type { PeerMessage } from '../store/feed'
 
-// What the worklet tells the app, as it happens. The store provider turns
-// these into Redux actions; this file only speaks the wire protocol.
+// What the worklet tells the app, as it happens. The peer bridge turns
+// these into store actions; this file only speaks the wire protocol.
 export type PeerEvents = {
   onReady(): void
   onState(state: PeerMessage | null): void

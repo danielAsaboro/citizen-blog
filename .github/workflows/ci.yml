@@ -1,0 +1,66 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The authorship package comes from Testigo (file:../testigo/packages/authorship),
+  # so both repos are checked out side by side, as the README asks.
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: citizen-blog
+      - uses: actions/checkout@v4
+        with:
+          repository: danielAsaboro/testigo
+          ref: app-p2p
+          path: testigo
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            citizen-blog/package-lock.json
+            testigo/package-lock.json
+      # Same Semaphore circuit and cache key as Testigo's own CI
+      - uses: actions/cache@v4
+        with:
+          path: testigo/packages/authorship/artifacts
+          key: semaphore-artifacts-16-v4.13.0
+      - run: npm ci
+        working-directory: testigo
+      # Before installing citizen-blog: install-links copies the package,
+      # artifacts included
+      - run: npm run fetch-artifacts
+        working-directory: citizen-blog
+      - run: npm ci
+        working-directory: citizen-blog
+      - run: npm test
+        working-directory: citizen-blog
+
+  # iOS app type check and tests. Install scripts are skipped: bundling and
+  # linking the worklet needs iOS tooling.
+  mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: mobile/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npx tsc --noEmit
+      - run: npm test

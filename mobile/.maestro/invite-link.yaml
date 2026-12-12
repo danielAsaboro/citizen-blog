@@ -1,0 +1,19 @@
+# Proves: a citizenblog://join/<key> link opens the join step with the key
+# filled in, and joining starts looking for peers that hold the blog (the key
+# is made up, so no peer ever answers)
+appId: com.danielasaboro.citizenblog
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: Put public money on the record
+    timeout: 60000
+- openLink: citizenblog://join/abababababababababababababababababababababababababababababababab
+- extendedWaitUntil:
+    visible: Join a blog
+    timeout: 30000
+- assertVisible: abababababababababababababababababababababababababababababababab
+- tapOn: Join
+- extendedWaitUntil:
+    visible: Looking for people who have this blog
+    timeout: 30000

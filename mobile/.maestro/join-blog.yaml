@@ -1,0 +1,36 @@
+# Proves: a reader joins a real blog over Hyperswarm and lands on its reports,
+# read-only until an editor adds their member key.
+# Needs an editor peer running on this Mac, so it is tagged `peer` and left out
+# of `npm run e2e:ios` (see config.yaml). To run it:
+#   mkfifo /tmp/editor.in
+#   tail -f /tmp/editor.in | npx citizen-blog editor --dir /tmp/editor   # prints the key
+#   echo "name Lagos Public Money" > /tmp/editor.in
+#   maestro test --include-tags peer -e BLOG_KEY=<key> .maestro
+appId: com.danielasaboro.citizenblog
+tags:
+  - peer
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: Put public money on the record
+    timeout: 60000
+- tapOn: Get started
+- tapOn: Continue
+- tapOn: Create key
+- extendedWaitUntil:
+    visible: Your member key
+    timeout: 60000
+- tapOn: Continue
+- tapOn: Blog key or link
+- inputText: ${BLOG_KEY}
+- tapOn: Join
+- extendedWaitUntil:
+    visible: You’re in
+    timeout: 120000
+- assertVisible: Lagos Public Money
+- tapOn: Start reading
+- extendedWaitUntil:
+    visible: No reports yet
+    timeout: 60000
+- assertVisible: Posting and voting open once an editor adds your member key.

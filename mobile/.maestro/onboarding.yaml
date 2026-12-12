@@ -1,0 +1,23 @@
+# Proves: a first launch walks welcome and safety, the worklet makes a member
+# key on this device, and the join step refuses text that is not a blog key
+appId: com.danielasaboro.citizenblog
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: Put public money on the record
+    timeout: 60000
+- tapOn: Get started
+- assertVisible: How you stay hidden
+- tapOn: Continue
+- assertVisible: Create your member key
+- tapOn: Create key
+- extendedWaitUntil:
+    visible: Your member key
+    timeout: 60000
+- tapOn: Continue
+- assertVisible: Join a blog
+- tapOn: Blog key or link
+- inputText: lagos-ledger
+- tapOn: Join
+- assertVisible: That isn.t a blog key.*

@@ -1,0 +1,3 @@
+# `peer` flows need another peer on the network (see join-blog.yaml)
+excludeTags:
+  - peer

@@ -50,6 +50,7 @@ export function Button({ label, onPress, kind = 'primary', icon, disabled, busy,
   return (
     <Pressable
       accessibilityRole='button'
+      accessibilityState={{ busy: !!busy }}
       disabled={disabled || busy}
       onPress={() => {
         Haptics.selectionAsync()
@@ -104,6 +105,7 @@ export function Field(props: React.ComponentProps<typeof TextInput> & { label?: 
     <View style={{ gap: space.sm }}>
       {label && <Text style={[type.label, { color: c.text }]}>{label}</Text>}
       <TextInput
+        accessibilityLabel={label}
         placeholderTextColor={c.muted}
         style={[s.input, type.body, { color: c.text, backgroundColor: c.card, borderColor: error ? c.disputed : c.line }, style]}
         {...rest}
@@ -155,7 +157,7 @@ export function Message({ icon, title, body, action }: { icon: SFSymbol; title: 
       <View style={[s.messageIcon, { backgroundColor: c.raised }]}>
         <Icon name={icon} size={24} color={c.secondary} />
       </View>
-      <Text style={[type.heading, { color: c.text, textAlign: 'center' }]}>{title}</Text>
+      <Text accessibilityRole='header' style={[type.heading, { color: c.text, textAlign: 'center' }]}>{title}</Text>
       <Text style={[type.callout, { color: c.secondary, textAlign: 'center', maxWidth: 360 }]}>{body}</Text>
       {action && <View style={{ marginTop: space.sm }}>{action}</View>}
     </View>
@@ -195,7 +197,12 @@ export function ProgressBar({ value }: { value: number }) {
     Animated.timing(w, { toValue: value, duration: 280, easing: Easing.out(Easing.cubic), useNativeDriver: false }).start()
   }, [value, w])
   return (
-    <View style={{ height: 4, borderRadius: 2, backgroundColor: c.raised, overflow: 'hidden' }}>
+    <View
+      accessible
+      accessibilityRole='progressbar'
+      accessibilityValue={{ min: 0, max: 100, now: Math.round(value * 100) }}
+      style={{ height: 4, borderRadius: 2, backgroundColor: c.raised, overflow: 'hidden' }}
+    >
       <Animated.View style={{ height: 4, borderRadius: 2, backgroundColor: c.text, width: w.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }} />
     </View>
   )

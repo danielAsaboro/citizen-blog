@@ -16,7 +16,7 @@ export function Step({ step, title, body, children, actions }: { step?: number; 
       <ScrollView keyboardShouldPersistTaps='handled' contentContainerStyle={[o.scroll, { paddingTop: insets.top + 72 }, tall && { justifyContent: 'center', paddingBottom: 160 }]}>
         <View style={o.column}>
           {step && <Text style={[type.figure, { color: c.muted }]}>Step {step} of 3</Text>}
-          <Text style={[type.title, { color: c.text }]}>{title}</Text>
+          <Text accessibilityRole='header' style={[type.title, { color: c.text }]}>{title}</Text>
           {body && <Text style={[type.body, { color: c.secondary }]}>{body}</Text>}
           {children}
         </View>

@@ -44,7 +44,7 @@ export default function You() {
         <View style={{ gap: space.sm }}>
           <SectionTitle>Member key</SectionTitle>
           <View style={[y.group, { backgroundColor: c.card, borderColor: c.line }]}>
-            <Pressable style={y.row} onPress={() => setShowKey((v) => !v)}>
+            <Pressable accessibilityRole='button' accessibilityState={{ expanded: showKey }} style={y.row} onPress={() => setShowKey((v) => !v)}>
               <Icon name='qrcode' />
               <Text style={[type.body, { color: c.text, flex: 1 }]}>Show to an editor</Text>
               <Icon name={showKey ? 'chevron.up' : 'chevron.down'} size={13} color={c.muted} />

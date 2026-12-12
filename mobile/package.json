@@ -5,7 +5,9 @@
   "main": "expo-router/entry",
   "scripts": {
     "start": "expo start",
-    "test": "vitest run",
+    "test": "npm run test:state && npm run test:screens",
+    "test:state": "vitest run",
+    "test:screens": "jest",
     "imports": "node scripts/imports.js",
     "bundle": "npm run imports && bare-pack --preset ios --linked --base .. --imports imports.json --out bundle/worklet.bundle.mjs worklet.mjs",
     "link:ios": "bare-link --preset ios --out node_modules/react-native-bare-kit/ios/addons worklet.mjs && node scripts/check-addons.js",
@@ -47,15 +49,39 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@jest/globals": "29.7.0",
+    "@testing-library/react-native": "14.1.1",
     "@types/react": "~19.2.10",
     "babel-preset-expo": "^55.0.25",
     "bare-link": "^4.1.0",
     "bare-pack": "^3.0.2",
     "esbuild": "^0.25.12",
+    "jest": "29.7.0",
+    "jest-expo": "55.0.22",
     "prettier": "^3.3.3",
     "prettier-config-holepunch": "^2.0.0",
+    "test-renderer": "1.2.0",
     "typescript": "^5.3.3",
     "vite": "^7.3.8",
     "vitest": "^4.1.12"
+  },
+  "jest": {
+    "preset": "jest-expo",
+    "roots": [
+      "<rootDir>/test/screens"
+    ],
+    "modulePaths": [
+      "<rootDir>/node_modules"
+    ],
+    "setupFiles": [
+      "<rootDir>/test/screens/setup.ts"
+    ],
+    "moduleNameMapper": {
+      "^react-native-bare-kit$": "<rootDir>/test/screens/fakes/bare-kit.ts",
+      "^react-native-webview$": "<rootDir>/test/screens/fakes/webview.tsx",
+      "^@iden3/react-native-(circom-witnesscalc|rapidsnark)$": "<rootDir>/test/screens/fakes/native-prover.ts",
+      "/bundle/(worklet|prover)\\.bundle\\.m?js$": "<rootDir>/test/screens/fakes/bundle.ts"
+    },
+    "testTimeout": 15000
   }
 }

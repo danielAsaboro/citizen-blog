@@ -33,7 +33,7 @@ export function NetworkLine() {
   }
 
   return (
-    <Pressable onPress={() => refreshFeed()} style={[n.banner, { backgroundColor: c.raised }]}>
+    <Pressable accessibilityRole='button' onPress={() => refreshFeed()} style={[n.banner, { backgroundColor: c.raised }]}>
       <Icon name='wifi.slash' size={16} color={c.secondary} />
       <Text style={[type.callout, { color: c.text, flex: 1 }]}>
         No peers right now. You’re reading your copy from {ago(lastSynced).toLowerCase()}.

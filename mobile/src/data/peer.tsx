@@ -13,6 +13,7 @@ import { groth16Prove } from '@iden3/react-native-rapidsnark'
 import b4a from 'b4a'
 import bundle from '../../bundle/worklet.bundle.mjs'
 import proverPage from '../../bundle/prover.bundle.js'
+import { PEER_STOPPED } from '../store/convert'
 import type { PeerMessage } from '../store/feed'
 
 // What the worklet tells the app, as it happens. The peer bridge turns
@@ -30,6 +31,7 @@ export type Peer = {
 
 export function usePeer(events: PeerEvents): Peer {
   const worklet = useRef<Worklet | null>(null)
+  const stopped = useRef(false)
   const calls = useRef(new Map<number, (msg: any) => void>())
   const nextId = useRef(0)
   const web = useRef<WebView | null>(null)
@@ -43,6 +45,7 @@ export function usePeer(events: PeerEvents): Peer {
   }
 
   function call(cmd: string, args: object = {}) {
+    if (stopped.current) return Promise.reject(new Error(PEER_STOPPED))
     const id = ++nextId.current
     return new Promise<any>((resolve, reject) => {
       calls.current.set(id, (msg) => {
@@ -137,8 +140,18 @@ export function usePeer(events: PeerEvents): Peer {
         else calls.current.get(msg.id)?.(msg)
       }
     })
+    // The worklet exited: nothing in flight will be answered, so say so now
+    w.IPC.on('error', () => {}) // close follows
+    w.IPC.on('close', () => {
+      if (worklet.current !== w) return
+      stopped.current = true
+      for (const settle of [...calls.current.values()]) settle({ ok: false, error: PEER_STOPPED })
+    })
     worklet.current = w
-    return () => w.terminate()
+    return () => {
+      worklet.current = null
+      w.terminate()
+    }
   }, [])
 
   // Hidden, no network: the page only ever hears from this app.

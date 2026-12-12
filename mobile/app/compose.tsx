@@ -1,6 +1,6 @@
 // Write a report: who, what happened, the money and its source, and how to
 // sign it. Then prove membership and send, or keep it if no peer is around.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { router } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -34,6 +34,11 @@ export default function Compose() {
   const [d, setD] = useState<Draft>(empty)
   const [touched, setTouched] = useState(false)
   const update = (patch: Partial<Draft>) => setD((x) => ({ ...x, ...patch }))
+
+  // Swiping the sheet away mid-proof leaves no old card for the next report
+  useEffect(() => () => {
+    provingDismissed()
+  }, [])
 
   const amount = Number(d.amount.replace(/[^0-9.]/g, ''))
   const errors = {
@@ -87,6 +92,8 @@ export default function Compose() {
             return (
               <Pressable
                 key={p.slug}
+                accessibilityRole='button'
+                accessibilityState={{ selected: on }}
                 onPress={() => update({ politician: on ? null : p, newPolitician: '' })}
                 style={[cs.person, { backgroundColor: on ? c.raised : c.card, borderColor: on ? c.text : c.line }]}
               >
@@ -121,6 +128,8 @@ export default function Compose() {
           {KINDS.map((k) => (
             <Pressable
               key={k}
+              accessibilityRole='button'
+              accessibilityState={{ selected: d.kind === k }}
               onPress={() => update({ kind: k })}
               style={[cs.kind, { backgroundColor: d.kind === k ? c.text : c.card, borderColor: d.kind === k ? c.text : c.line }]}
             >

@@ -75,10 +75,14 @@ export const isBlogKey = (key: string) => /^[0-9a-f]{64}$/.test(key)
 export const NOT_A_KEY = 'That isn’t a blog key. A key is 64 letters and numbers, from a link or a QR code an editor shares.'
 export const NO_PEERS = 'No peers are connected, so the post stayed on this device. It will send when one connects.'
 
+// What a call gets once the worklet has exited (a crash, or the OS ended it)
+export const PEER_STOPPED = 'Peer stopped'
+
 export function reason(err: unknown) {
   const m = String((err as Error)?.message || err)
   if (/not a member/.test(m)) return 'An editor hasn’t added your member key to this blog yet.'
   if (/day yet/.test(m)) return 'The editors haven’t opened today yet, so anonymous posts are paused.'
   if (/no anonymous posts left/.test(m)) return 'You’ve used today’s 3 anonymous posts. They reset tomorrow.'
+  if (m === PEER_STOPPED) return 'The app’s peer stopped, so this wasn’t sent. Reopen the app to try again.'
   return m
 }

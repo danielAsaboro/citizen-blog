@@ -73,6 +73,8 @@ export default function Join() {
         value={key}
         onChangeText={(t) => {
           setKey(t)
+          // A new key is a new attempt: back to Join, not "Connecting"
+          setTried(false)
           if (joinError) joinErrorDismissed()
         }}
         error={tried ? joinError : null}

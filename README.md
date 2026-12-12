@@ -20,7 +20,7 @@ Research prototype. Unaudited. Not safe yet for anyone a state or a cartel is lo
 
 **Runs on** macOS and Linux as a CLI (Node), and on iPad as an Expo app that proves natively and checks every proof in a Bare worklet.
 
-**App state** is four small Zustand stores (`mobile/src/store`): session, feed, proving and preview. Screens read named hooks; actions are events that reach the worklet through the services passed to `connect()`, posts are kept as `{ ids, byId }` newest first, and a proof run only updates its card while it still owns it. 32 store tests run in Node (`npm run test:mobile`).
+**App state** is four small Zustand stores (`mobile/src/store`): session, feed, proving and preview. Screens read named hooks; actions are events that reach the worklet through the services passed to `connect()`, posts are kept as `{ ids, byId }` newest first, and a proof run only updates its card while it still owns it. 36 store tests run in Node, and 14 screen tests render the real app on a fake worklet that can delay, refuse or crash (`npm run test:mobile`).
 
 **Tests.** 28 tests, 136 asserts, all passing. The anonymous authorship code comes from Testigo (`../testigo/packages/authorship`), so clone [testigo](https://github.com/danielAsaboro/testigo) next to this folder first.
 

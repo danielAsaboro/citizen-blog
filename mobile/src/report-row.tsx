@@ -20,6 +20,7 @@ export const ReportRow = memo(function ReportRow({ report, politicianName }: { r
   const byline = [report.author ? `Pseudonym ${report.author.slice(0, 4)}` : 'Anonymous', `${report.votes.length} ${report.votes.length === 1 ? 'vote' : 'votes'}`, posted].filter(Boolean).join(' · ')
   return (
     <Pressable
+      accessibilityRole='button'
       onPress={() => router.push(`/reports/${report.id}`)}
       style={({ pressed }) => [rr.card, { backgroundColor: pressed ? c.raised : c.card, borderColor: c.line }]}
     >

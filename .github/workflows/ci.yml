@@ -63,4 +63,6 @@ jobs:
           cache-dependency-path: mobile/package-lock.json
       - run: npm ci --ignore-scripts
       - run: npx tsc --noEmit
-      - run: npm test
+      # Stores (vitest), then the screens on a fake worklet (jest-expo)
+      - run: npm run test:state
+      - run: npm run test:screens

@@ -14,7 +14,7 @@ export function ProvingCard({ proving, doneTitle, doneBody, onDone, onRetry }: {
       <View style={[p.card, { backgroundColor: c.card, borderColor: c.line }]}>
         <View style={p.row}>
           <Icon name='checkmark.circle.fill' size={20} color={c.confirmed} />
-          <Text style={[type.label, { color: c.text, fontSize: 17 }]}>{doneTitle}</Text>
+          <Text accessibilityRole='header' style={[type.label, { color: c.text, fontSize: 17 }]}>{doneTitle}</Text>
         </View>
         <Text style={[type.callout, { color: c.secondary }]}>{doneBody}</Text>
         <Button kind='secondary' label='Done' onPress={onDone} />
@@ -27,7 +27,7 @@ export function ProvingCard({ proving, doneTitle, doneBody, onDone, onRetry }: {
       <View style={[p.card, { backgroundColor: c.card, borderColor: c.line }]}>
         <View style={p.row}>
           <Icon name='exclamationmark.circle' size={20} color={c.disputed} />
-          <Text style={[type.label, { color: c.text, fontSize: 17 }]}>Not sent yet</Text>
+          <Text accessibilityRole='header' style={[type.label, { color: c.text, fontSize: 17 }]}>Not sent yet</Text>
         </View>
         <Text style={[type.callout, { color: c.secondary }]}>{proving.reason}</Text>
         <View style={{ flexDirection: 'row', gap: space.sm }}>
@@ -44,7 +44,7 @@ export function ProvingCard({ proving, doneTitle, doneBody, onDone, onRetry }: {
     <View style={[p.card, { backgroundColor: c.card, borderColor: c.line }]} accessibilityLiveRegion='polite'>
       <View style={p.row}>
         <Icon name='checkmark.seal' size={20} color={c.text} />
-        <Text style={[type.label, { color: c.text, fontSize: 17, flex: 1 }]}>
+        <Text accessibilityRole='header' style={[type.label, { color: c.text, fontSize: 17, flex: 1 }]}>
           {proving.phase === 'proving' ? 'Proving you’re a member' : 'Sending to peers'}
         </Text>
         {proving.phase === 'proving' && <Text style={[type.figure, { color: c.muted }]}>about {seconds} s</Text>}

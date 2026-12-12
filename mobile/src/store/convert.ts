@@ -49,6 +49,9 @@ export function politicianOf(politicians: Politician[], slug: string) {
   return politicians.find((p) => p.slug === slug)
 }
 
+// The name a report row shows: a string, so a memoised row compares it by value
+export const politicianNameOf = (politicians: Politician[], slug: string) => politicianOf(politicians, slug)?.name ?? ''
+
 export function toPostBody(draft: Draft) {
   const amount = Math.round(Number(draft.amount.replace(/[^0-9.]/g, '')) * 100)
   const name = draft.politician?.name ?? draft.newPolitician.split(',')[0].trim()

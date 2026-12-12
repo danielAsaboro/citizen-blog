@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { peerUpdated, previewCleared, previewForced, readStatus } from '../src/store'
+import { peerUpdated, politicianNameOf, previewCleared, previewForced, readStatus } from '../src/store'
 import { selectBlog, selectPolitician, selectPoliticians, selectReport, selectReports, selectReportsAbout, selectReputation } from '../src/store/selectors'
 import { feedStore } from '../src/store/testing'
 import { message, post, setup } from './fakes'
@@ -104,5 +104,38 @@ describe('posts as entities', () => {
     expect(feed().posts).toBe(posts)
     expect(feed().politicians).toBe(politicians)
     expect(feed().head?.peers).toBe(4)
+  })
+})
+
+// The feed's rows are memoised (src/report-row.tsx): each gets its Report and a
+// name string. A row skips re-rendering only if both stay the same.
+describe('report rows', () => {
+  const rows = () => {
+    const pols = selectPoliticians(feed())
+    return selectReports(feed()).map((report) => ({ report, politicianName: politicianNameOf(pols, report.politician) }))
+  }
+
+  test('a change to one post leaves every other row’s props as they were', () => {
+    setup()
+    peerUpdated(message())
+    const [newer, older] = rows()
+    // The politicians list is rebuilt (post totals changed); the names are not
+    peerUpdated(message({}, { full: false, version: 2, posts: [post(1, { score: 4 })], politicians: [] }))
+    const after = rows()
+    expect(after[0].report).not.toBe(newer.report)
+    expect(after[1].report).toBe(older.report)
+    expect(after[1].politicianName).toBe(older.politicianName)
+    expect(after[1].politicianName).toBe('Ada Obi')
+  })
+
+  test('a header-only update leaves every row’s props as they were', () => {
+    setup()
+    peerUpdated(message())
+    const before = rows()
+    peerUpdated(message({ peers: 9 }, { full: false, version: 2, posts: [], politicians: [] }))
+    rows().forEach((row, i) => {
+      expect(row.report).toBe(before[i].report)
+      expect(row.politicianName).toBe(before[i].politicianName)
+    })
   })
 })

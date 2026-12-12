@@ -1,9 +1,9 @@
 // The feed: every report on this blog, newest first.
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { FlatList, View, useWindowDimensions } from 'react-native'
 import { Stack, router } from 'expo-router'
-import { politicianOf, refreshFeed, useFeedState, useMembership, usePoliticians, useReports } from '../../../src/store'
-import type { Status } from '../../../src/data/types'
+import { politicianNameOf, refreshFeed, useFeedState, useMembership, usePoliticians, useReports } from '../../../src/store'
+import type { Report, Status } from '../../../src/data/types'
 import { ReportRow, ReportRowSkeleton } from '../../../src/report-row'
 import { MembershipNotice, NetworkLine } from '../../../src/status'
 import { space } from '../../../src/theme'
@@ -26,12 +26,19 @@ export default function Reports() {
     return reports.filter((r) => {
       if (filter !== 'all' && r.status !== filter) return false
       if (!q) return true
-      const name = politicianOf(politicians, r.politician)?.name ?? ''
+      const name = politicianNameOf(politicians, r.politician)
       return (r.title + ' ' + name).toLowerCase().includes(q)
     })
   }, [reports, politicians, filter, query])
 
   const canPost = membership === 'member'
+
+  // Stable while the politicians are, and each row gets its cached Report and a
+  // name string, so the memoised rows skip re-rendering when nothing of theirs changed
+  const renderItem = useCallback(
+    ({ item }: { item: Report }) => <ReportRow report={item} politicianName={politicianNameOf(politicians, item.politician)} />,
+    [politicians]
+  )
 
   const header = (
     <View style={{ gap: space.lg, paddingBottom: space.sm }}>
@@ -73,7 +80,7 @@ export default function Reports() {
         contentContainerStyle={{ paddingHorizontal: space.xl, paddingBottom: space.huge, gap: space.md, maxWidth: 1100, width: '100%', alignSelf: 'center' }}
         columnWrapperStyle={columns > 1 ? { gap: space.md } : undefined}
         ListHeaderComponent={header}
-        renderItem={({ item }) => <ReportRow report={item} politicianName={politicianOf(politicians, item.politician)?.name ?? ''} />}
+        renderItem={renderItem}
         ListEmptyComponent={<FeedState filter={filter} searching={query.length > 0} canPost={canPost} />}
       />
     </>
